@@ -407,7 +407,9 @@ router.get('/milk/my', auth, async (req: Request, res: Response) => {
     const userId = (req as any).user.id
     const { rows } = await query(
       `SELECT ms.*, p.name AS product_name, p.image_url AS product_image,
-              msp.name AS plan_name, msp.discount_percentage AS plan_discount, msp.monthly_price AS plan_monthly_price
+              msp.name AS plan_name, msp.discount_percentage AS plan_discount, msp.monthly_price AS plan_monthly_price,
+              COALESCE(msp.duration_months, 1) AS duration_months,
+              (COALESCE(ms.start_date, ms.created_at::date, CURRENT_DATE) + (COALESCE(msp.duration_months, 1) * INTERVAL '1 month'))::date AS end_date
        FROM milk_subscriptions ms
        LEFT JOIN products p ON p.id = ms.product_id
        LEFT JOIN milk_subscription_plans msp ON msp.id = ms.plan_id

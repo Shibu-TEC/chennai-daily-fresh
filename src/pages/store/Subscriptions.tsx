@@ -445,6 +445,36 @@ export default function Subscriptions() {
             </div>
           </div>
 
+          {/* Active Veggie Box Subscription Banner (matches Your Active Plan) */}
+          {(() => {
+            const activeMilk = milkSubs.find((s: any) => s.status === 'active')
+            if (!activeMilk) return null
+            const qtyLabel = activeMilk.quantity_ml >= 1000 ? `${activeMilk.quantity_ml / 1000}kg` : `${activeMilk.quantity_ml}g`
+            return (
+              <div className="p-4 bg-gradient-to-r from-rose-50 to-amber-50 border border-rose-200 rounded-2xl">
+                <div className="flex items-center justify-between">
+                  <div>
+                    <p className="text-xs text-brand-500 font-semibold">Your Active Veggie Box</p>
+                    <p className="text-lg font-bold text-brand-700">{activeMilk.plan_name || activeMilk.product_name || 'Fresh Produce Box'}</p>
+                  </div>
+                  {activeMilk.end_date && (
+                    <div className="text-right">
+                      <p className="text-xs text-gray-500">Expires</p>
+                      <p className="text-sm font-semibold text-gray-700">
+                        {new Date(activeMilk.end_date).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })}
+                      </p>
+                    </div>
+                  )}
+                </div>
+                <div className="flex flex-wrap gap-2 mt-3 text-xs">
+                  <span className="px-2 py-1 bg-white rounded-lg text-brand-600 font-medium">{qtyLabel}</span>
+                  <span className="px-2 py-1 bg-white rounded-lg text-brand-600 font-medium capitalize">{activeMilk.frequency}</span>
+                  <span className="px-2 py-1 bg-white rounded-lg text-brand-600 font-medium capitalize">{activeMilk.delivery_time}</span>
+                </div>
+              </div>
+            )
+          })()}
+
           {/* Available Veggie Box Plans */}
           <div>
             <h2 className="text-sm font-bold text-gray-900 mb-3">Available Veggie Box Plans</h2>
@@ -455,11 +485,18 @@ export default function Subscriptions() {
               </div>
             )}
             <div className="space-y-3">
-              {milkPlans.map((plan: any) => (
-                <div key={plan.id} className="bg-white rounded-2xl border-2 border-gray-100 p-4 hover:border-rose-200 transition-all">
+              {milkPlans.map((plan: any) => {
+                const activeMatch = milkSubs.find((s: any) => Number(s.plan_id) === Number(plan.id) && s.status === 'active')
+                return (
+                <div key={plan.id} className={`bg-white rounded-2xl border-2 p-4 transition-all ${activeMatch ? 'border-emerald-400 bg-emerald-50/20' : 'border-gray-100 hover:border-rose-200'}`}>
                   <div className="flex items-start justify-between">
                     <div>
-                      <h3 className="font-bold text-gray-900 text-sm">{plan.name}</h3>
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <h3 className="font-bold text-gray-900 text-sm">{plan.name}</h3>
+                        {activeMatch && (
+                          <span className="px-2 py-0.5 bg-emerald-100 text-emerald-700 text-[10px] font-bold rounded-full">SUBSCRIBED</span>
+                        )}
+                      </div>
                       {plan.description && <p className="text-xs text-gray-500 mt-0.5">{plan.description}</p>}
                     </div>
                     {plan.discount_percentage > 0 && (
@@ -478,12 +515,18 @@ export default function Subscriptions() {
                     <span>🕐 {(plan.delivery_times || []).map((t: string) => t === 'morning' ? '6-8AM' : '5-7PM').join(', ')}</span>
                     <span>📅 {plan.duration_months}mo</span>
                   </div>
+                  {activeMatch?.end_date && (
+                    <p className="text-[11px] text-emerald-700 font-semibold mt-2">
+                      Active until {new Date(activeMatch.end_date).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })}
+                    </p>
+                  )}
                   <button onClick={() => { setSelectedMilkPlan(plan); setMilkForm(f => ({ ...f, quantity_ml: plan.quantity_options?.[0] || 500, frequency: plan.frequency_options?.[0] || 'daily', delivery_time: plan.delivery_times?.[0] || 'morning' })); setShowMilkForm(true) }}
-                    className="w-full mt-3 py-2.5 bg-brand-500 text-white font-bold text-xs rounded-xl hover:bg-brand-600 active:scale-[0.98] transition-all">
-                    Subscribe — ₹{plan.monthly_price}/mo
+                    className={`w-full mt-3 py-2.5 font-bold text-xs rounded-xl active:scale-[0.98] transition-all ${activeMatch ? 'bg-emerald-600 text-white hover:bg-emerald-700' : 'bg-brand-500 text-white hover:bg-brand-600'}`}>
+                    {activeMatch ? `Subscribed · Add Another — ₹${plan.monthly_price}/mo` : `Subscribe — ₹${plan.monthly_price}/mo`}
                   </button>
                 </div>
-              ))}
+                )
+              })}
             </div>
           </div>
 
@@ -498,6 +541,11 @@ export default function Subscriptions() {
                       <h3 className="font-bold text-gray-900 text-sm">{sub.plan_name || sub.product_name || 'Veggie Box'}</h3>
                       <p className="text-xs text-gray-500 mt-0.5">{sub.quantity_ml}g · {sub.frequency} · {sub.delivery_time}</p>
                       {sub.monthly_amount > 0 && <p className="text-xs text-brand-500 font-semibold mt-0.5">₹{sub.monthly_amount}/month</p>}
+                      {sub.end_date && sub.status === 'active' && (
+                        <p className="text-[11px] text-gray-500 mt-0.5">
+                          Expires {new Date(sub.end_date).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })}
+                        </p>
+                      )}
                     </div>
                     <span className={`px-2 py-0.5 text-[10px] font-bold rounded-full ${sub.status === 'active' ? 'bg-rose-100 text-brand-600' : sub.status === 'pending' ? 'bg-amber-100 text-amber-700' : sub.status === 'paused' ? 'bg-yellow-100 text-yellow-700' : 'bg-gray-100 text-gray-500'}`}>
                       {sub.status.toUpperCase()}
