@@ -43,6 +43,8 @@ export default function Cart() {
 
   // Subscription discount
   const [subDiscount, setSubDiscount] = useState<any>(null)
+  const [loyaltyInfo, setLoyaltyInfo] = useState<{ balance: number; value: string; rewards_enabled?: boolean } | null>(null)
+  const [useRewards, setUseRewards] = useState(false)
 
   // Checkout form
   const [form, setForm] = useState({ name: '', phone: '', email: '', doorNo: '', address: '', city: '', state: '', notes: '', payment_method: 'cod' })
@@ -237,12 +239,25 @@ export default function Cart() {
         }
       })
       .catch(() => {})
+    fetch('/api/loyalty/balance', { credentials: 'include' })
+      .then(r => r.json())
+      .then(d => {
+        if (d && typeof d.balance === 'number') setLoyaltyInfo(d)
+      })
+      .catch(() => {})
   }, [user])
 
   const deliveryFee = (promoResult?.free_delivery || subDiscount?.free_delivery) ? 0 : (subtotal >= 500 ? 0 : 40)
   const promoDiscount = promoResult?.discount || 0
   const subscriptionDiscount = subDiscount?.discount_percentage ? Math.round(subtotal * subDiscount.discount_percentage / 100 * 100) / 100 : 0
-  const total = subtotal - promoDiscount - subscriptionDiscount + deliveryFee
+  const preLoyaltyTotal = Math.max(subtotal - promoDiscount - subscriptionDiscount + deliveryFee, 0)
+  const maxPointsForOrder = Math.floor(preLoyaltyTotal / 0.10)
+  const redeemablePoints = loyaltyInfo?.rewards_enabled !== false && (loyaltyInfo?.balance || 0) >= 10
+    ? Math.min(loyaltyInfo!.balance, maxPointsForOrder)
+    : 0
+  const pointsToUse = useRewards && redeemablePoints >= 10 ? redeemablePoints : 0
+  const loyaltyDiscount = parseFloat((pointsToUse * 0.10).toFixed(2))
+  const total = Math.max(preLoyaltyTotal - loyaltyDiscount, 0)
 
   useEffect(() => {
     fetch('/api/delivery/next-dates')
@@ -383,6 +398,7 @@ export default function Cart() {
           promo_code: promoResult?.valid ? promoInput.toUpperCase() : '',
           promo_discount: promoDiscount.toFixed(2),
           subscription_discount: subscriptionDiscount.toFixed(2),
+          loyalty_points_used: pointsToUse,
           payment_method: form.payment_method,
           shipping_address: combinedAddress,
           customer_name: form.name,
@@ -723,10 +739,51 @@ export default function Cart() {
                     {promoLoading ? '...' : 'Apply'}
                   </button>
                 </div>
-                {promoResult?.error && <p className="text-xs text-red-500 mt-1">{promoResult.error}</p>}
+            {promoResult?.error && <p className="text-xs text-red-500 mt-1">{promoResult.error}</p>}
               </>
             )}
           </div>
+
+          {/* Loyalty Rewards */}
+          {loyaltyInfo && loyaltyInfo.rewards_enabled !== false && loyaltyInfo.balance > 0 && (
+            <div className="bg-white rounded-2xl border border-amber-200/80 shadow-sm p-4">
+              <div className="flex items-center justify-between gap-3">
+                <div className="min-w-0">
+                  <p className="text-xs font-bold text-gray-900 flex items-center gap-1.5">
+                    <span>🎁</span>
+                    <span>Loyalty Rewards</span>
+                    <span className="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-amber-100 text-amber-800">
+                      {loyaltyInfo.balance} pts (₹{loyaltyInfo.value})
+                    </span>
+                  </p>
+                  {redeemablePoints >= 10 ? (
+                    <p className="text-[11px] text-gray-500 mt-0.5">
+                      {useRewards
+                        ? `Using ${pointsToUse} pts for ₹${loyaltyDiscount.toFixed(2)} off this order`
+                        : `Redeem ${redeemablePoints} pts to save ₹${(redeemablePoints * 0.10).toFixed(2)}`}
+                    </p>
+                  ) : (
+                    <p className="text-[11px] text-gray-500 mt-0.5">
+                      Earn {Math.max(10 - loyaltyInfo.balance, 0)} more points (min 10 pts) to redeem at checkout.
+                    </p>
+                  )}
+                </div>
+                {redeemablePoints >= 10 && (
+                  <button
+                    type="button"
+                    onClick={() => setUseRewards(v => !v)}
+                    className={`flex-shrink-0 px-3.5 py-2 rounded-xl text-xs font-bold transition-all ${
+                      useRewards
+                        ? 'bg-emerald-50 text-emerald-700 border border-emerald-200 hover:bg-emerald-100'
+                        : 'bg-brand-500 text-white hover:bg-brand-600'
+                    }`}
+                  >
+                    {useRewards ? 'Applied ✓' : `Use ₹${(redeemablePoints * 0.10).toFixed(2)}`}
+                  </button>
+                )}
+              </div>
+            </div>
+          )}
 
           {/* Payment Method */}
           <div className="bg-white rounded-2xl border border-gray-100 shadow-sm p-4">
@@ -1157,6 +1214,11 @@ export default function Cart() {
                       <span>{subDiscount.plan_name} ({subDiscount.discount_percentage}%)</span><span>-₹{subscriptionDiscount.toFixed(2)}</span>
                     </div>
                   )}
+                  {loyaltyDiscount > 0 && (
+                    <div className="flex justify-between text-emerald-600 font-medium">
+                      <span>Rewards ({pointsToUse} pts)</span><span>-₹{loyaltyDiscount.toFixed(2)}</span>
+                    </div>
+                  )}
                   <div className="flex justify-between text-gray-600">
                     <span>Delivery</span>
                     <span className={deliveryFee === 0 ? 'text-brand-500 font-medium' : ''}>{deliveryFee === 0 ? 'FREE' : `₹${deliveryFee}`}</span>
@@ -1198,6 +1260,11 @@ export default function Cart() {
               {subscriptionDiscount > 0 && (
                 <div className="flex justify-between text-xs text-brand-500 mb-1 px-1">
                   <span>{subDiscount.plan_name} ({subDiscount.discount_percentage}% off)</span><span>-₹{subscriptionDiscount.toFixed(2)}</span>
+                </div>
+              )}
+              {loyaltyDiscount > 0 && (
+                <div className="flex justify-between text-xs text-emerald-600 font-medium mb-1 px-1">
+                  <span>Rewards ({pointsToUse} pts)</span><span>-₹{loyaltyDiscount.toFixed(2)}</span>
                 </div>
               )}
               <div className="flex justify-between text-xs text-gray-500 mb-2 px-1">

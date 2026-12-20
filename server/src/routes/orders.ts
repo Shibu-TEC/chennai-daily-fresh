@@ -3,7 +3,7 @@ import { query, dualWrite } from '../db'
 import { auth } from '../middleware/auth'
 import { onOrderConfirmed, onOutForDelivery } from './whatsapp'
 import { sendPushToUser } from './push'
-import { awardOrderPoints } from './loyalty'
+import { awardOrderPoints, deductPoints, isRewardsEnabled } from './loyalty'
 import multer from 'multer'
 import path from 'path'
 import fs from 'fs'
@@ -194,6 +194,7 @@ router.post('/', auth, async (req: Request, res: Response) => {
       customer_name: checkout_name,
       customer_phone: checkout_phone,
       customer_email: checkout_email,
+      loyalty_points_used,
     } = req.body
     if (!items || !items.length) return res.status(400).json({ error: 'No items in order' })
 
@@ -219,8 +220,25 @@ router.post('/', auth, async (req: Request, res: Response) => {
     // Delivery fee
     const deliveryFee = (freeDelivery || orderSubtotal >= 500) ? 0 : 40
 
+    // Server-side loyalty points validation
+    let validatedPointsUsed = 0
+    let loyaltyDiscount = 0
+    const requestedPts = Math.floor(Number(loyalty_points_used || 0))
+    const preLoyaltyTotal = Math.max(orderSubtotal + deliveryFee - validatedPromoDiscount - parseFloat(subscription_discount || 0), 0)
+    if (requestedPts >= 10 && preLoyaltyTotal > 0 && (await isRewardsEnabled())) {
+      const { rows: balRows } = await query('SELECT COALESCE(SUM(points),0) AS balance FROM loyalty_points WHERE user_id=$1', [(req as any).user.id])
+      const availPts = parseInt(balRows[0]?.balance || '0')
+      const maxPtsForOrder = Math.floor(preLoyaltyTotal / 0.10)
+      validatedPointsUsed = Math.min(requestedPts, availPts, maxPtsForOrder)
+      if (validatedPointsUsed >= 10) {
+        loyaltyDiscount = parseFloat((validatedPointsUsed * 0.10).toFixed(2))
+      } else {
+        validatedPointsUsed = 0
+      }
+    }
+
     // Re-calculate total server-side (don't trust client total)
-    const serverTotal = orderSubtotal + deliveryFee - validatedPromoDiscount - parseFloat(subscription_discount || 0)
+    const serverTotal = preLoyaltyTotal - loyaltyDiscount
     const finalTotal = Math.max(serverTotal, 0).toFixed(2)
 
     const orderNum = 'CDF' + Date.now().toString().slice(-8)
@@ -289,6 +307,11 @@ router.post('/', auth, async (req: Request, res: Response) => {
         'INSERT INTO order_promo_usage (user_id, promo_code, order_id) VALUES ($1,$2,$3)',
         [(req as any).user.id, validatedPromoCode, order.id]
       ).catch(() => {})
+    }
+
+    // Deduct redeemed loyalty points if used
+    if (validatedPointsUsed >= 10) {
+      await deductPoints((req as any).user.id, validatedPointsUsed, order.order_number)
     }
 
     // Loyalty points are awarded when order status becomes 'delivered'
