@@ -130,14 +130,27 @@ router.get('/addresses', auth, async (req: Request, res: Response) => {
 
 router.post('/addresses', auth, async (req: Request, res: Response) => {
   try {
-    const { label, full_address, city, state, pincode, is_default } = req.body
+    const { label, full_address, city, state, pincode, is_default, recipient_name, recipient_phone, door_no, lat, lng } = req.body
     if (is_default) {
       await dualWrite('UPDATE user_addresses SET is_default=false WHERE user_id=$1', [(req as any).user.id])
     }
     const { rows } = await dualWrite(
-      `INSERT INTO user_addresses (user_id, label, full_address, city, state, pincode, is_default)
-       VALUES ($1,$2,$3,$4,$5,$6,$7) RETURNING *`,
-      [(req as any).user.id, label || 'Home', full_address, city || '', state || '', pincode || '', is_default || false]
+      `INSERT INTO user_addresses (user_id, label, full_address, city, state, pincode, is_default, recipient_name, recipient_phone, door_no, lat, lng)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12) RETURNING *`,
+      [
+        (req as any).user.id,
+        label || 'Home',
+        full_address,
+        city || '',
+        state || '',
+        pincode || '',
+        is_default || false,
+        recipient_name || '',
+        recipient_phone || '',
+        door_no || '',
+        lat != null && lat !== '' ? Number(lat) : null,
+        lng != null && lng !== '' ? Number(lng) : null,
+      ]
     )
     res.json(rows[0])
   } catch (e: any) { res.status(500).json({ error: e.message }) }
@@ -145,14 +158,34 @@ router.post('/addresses', auth, async (req: Request, res: Response) => {
 
 router.put('/addresses/:id', auth, async (req: Request, res: Response) => {
   try {
-    const { label, full_address, city, state, pincode, is_default } = req.body
+    const { label, full_address, city, state, pincode, is_default, recipient_name, recipient_phone, door_no, lat, lng } = req.body
     if (is_default) {
       await dualWrite('UPDATE user_addresses SET is_default=false WHERE user_id=$1', [(req as any).user.id])
     }
     const { rows } = await dualWrite(
-      `UPDATE user_addresses SET label=$1, full_address=$2, city=$3, state=$4, pincode=$5, is_default=$6, updated_at=NOW()
-       WHERE id=$7 AND user_id=$8 RETURNING *`,
-      [label || 'Home', full_address, city || '', state || '', pincode || '', is_default || false, req.params.id, (req as any).user.id]
+      `UPDATE user_addresses SET label=$1, full_address=$2, city=$3, state=$4, pincode=$5, is_default=$6,
+       recipient_name=COALESCE(NULLIF($7,''), recipient_name),
+       recipient_phone=COALESCE(NULLIF($8,''), recipient_phone),
+       door_no=COALESCE(NULLIF($9,''), door_no),
+       lat=COALESCE($10, lat),
+       lng=COALESCE($11, lng),
+       updated_at=NOW()
+       WHERE id=$12 AND user_id=$13 RETURNING *`,
+      [
+        label || 'Home',
+        full_address,
+        city || '',
+        state || '',
+        pincode || '',
+        is_default || false,
+        recipient_name || '',
+        recipient_phone || '',
+        door_no || '',
+        lat != null && lat !== '' ? Number(lat) : null,
+        lng != null && lng !== '' ? Number(lng) : null,
+        req.params.id,
+        (req as any).user.id,
+      ]
     )
     res.json(rows[0] || { error: 'Not found' })
   } catch (e: any) { res.status(500).json({ error: e.message }) }

@@ -53,6 +53,7 @@ export default function Cart() {
   const [locatingAddr, setLocatingAddr] = useState(false)
   const [savedAddresses, setSavedAddresses] = useState<any[]>([])
   const [selectedAddrId, setSelectedAddrId] = useState<number | 'new'>('new')
+  const [editingSavedAddr, setEditingSavedAddr] = useState(false)
   const [saveAddrEnabled, setSaveAddrEnabled] = useState(true)
   const [saveAddrLabel, setSaveAddrLabel] = useState<'Home' | 'Work' | 'Other'>('Home')
   const [deliveryMode, setDeliveryMode] = useState<'gps' | 'pincode'>('gps')
@@ -83,7 +84,7 @@ export default function Cart() {
     return () => window.removeEventListener('vfm:location-updated', onLoc)
   }, [])
 
-  const checkPincodeRange = async (pinRaw?: string) => {
+  const checkPincodeRange = async (pinRaw?: string, preserveAddress = false) => {
     const pin = (pinRaw ?? deliveryPincode).trim()
     if (!/^\d{6}$/.test(pin)) {
       setPincodeResult({ in_range: false, error: 'Enter a valid 6-digit pincode' })
@@ -98,7 +99,7 @@ export default function Cart() {
       } else {
         setPincodeResult(data)
         if (data.lat && data.lng) setDeliveryCoords({ lat: data.lat, lng: data.lng })
-        if (data.in_range && data.area_label) {
+        if (!preserveAddress && data.in_range && data.area_label) {
           setForm(prev => ({ ...prev, address: data.area_label }))
         }
         setRangeStatus({
@@ -173,17 +174,21 @@ export default function Cart() {
   const applySavedAddress = (addr: any) => {
     setSelectedAddrId(addr.id)
     setSaveAddrEnabled(false)
+    setDeliveryMode('gps')
+    const resolvedPhone = addr.recipient_phone || user?.phone || ''
+    const isComplete = Boolean(resolvedPhone && addr.door_no && addr.full_address)
+    setEditingSavedAddr(!isComplete)
     setForm(prev => ({
       ...prev,
       name: addr.recipient_name || prev.name || user?.first_name || user?.username || '',
-      phone: addr.recipient_phone || prev.phone || user?.phone || '',
+      phone: resolvedPhone || prev.phone || '',
       email: prev.email || user?.email || '',
       doorNo: addr.door_no || '',
       address: addr.full_address || '',
     }))
     if (addr.pincode) {
       setDeliveryPincode(String(addr.pincode))
-      checkPincodeRange(String(addr.pincode))
+      checkPincodeRange(String(addr.pincode), true)
     }
     if (addr.lat && addr.lng) {
       setDeliveryCoords({ lat: Number(addr.lat), lng: Number(addr.lng) })
@@ -387,6 +392,26 @@ export default function Cart() {
               is_default: savedAddresses.length === 0,
             }),
           }).catch(() => {})
+        } else if (selectedAddrId !== 'new') {
+          const currentAddr = savedAddresses.find((a: any) => a.id === selectedAddrId)
+          if (currentAddr) {
+            fetch(`/api/accounts/addresses/${selectedAddrId}`, {
+              method: 'PUT',
+              credentials: 'include',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({
+                label: currentAddr.label || 'Home',
+                full_address: form.address.trim(),
+                door_no: form.doorNo.trim(),
+                pincode: deliveryPincode.trim() || currentAddr.pincode || '',
+                lat: deliveryCoords?.lat ?? currentAddr.lat ?? null,
+                lng: deliveryCoords?.lng ?? currentAddr.lng ?? null,
+                recipient_name: form.name.trim(),
+                recipient_phone: form.phone.trim(),
+                is_default: Boolean(currentAddr.is_default),
+              }),
+            }).catch(() => {})
+          }
         }
         // Razorpay — open payment dialog
         if (form.payment_method === 'razorpay' && razorpayKey && data.order_id) {
@@ -714,6 +739,7 @@ export default function Cart() {
                     type="button"
                     onClick={() => {
                       setSelectedAddrId('new')
+                      setEditingSavedAddr(true)
                       setSaveAddrEnabled(true)
                       setForm(prev => ({ ...prev, doorNo: '', address: '' }))
                     }}
@@ -783,6 +809,40 @@ export default function Cart() {
               {errors.date && !selectedDate && <p className="text-xs text-red-500 mt-1">⚠️ {errors.date}</p>}
             </div>
 
+            {selectedAddrId !== 'new' && !editingSavedAddr ? (
+              <div className="p-3 bg-emerald-50/70 border border-emerald-200 rounded-xl space-y-1.5">
+                <div className="flex items-start justify-between gap-2">
+                  <div className="text-xs text-gray-800 space-y-0.5">
+                    <p className="font-bold text-gray-900">
+                      Delivering to {form.name} {form.phone ? `· ${form.phone}` : ''}
+                    </p>
+                    <p className="text-gray-700 leading-relaxed">
+                      {[form.doorNo, form.address].filter(Boolean).join(', ')}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setEditingSavedAddr(true)}
+                    className="text-xs font-bold text-brand-600 hover:text-brand-700 underline flex-shrink-0"
+                  >
+                    Edit
+                  </button>
+                </div>
+                {rangeStatus && rangeStatus.in_range !== false && (
+                  <p className="text-[11px] font-medium text-emerald-700 flex items-center gap-1">
+                    <CheckCircle className="w-3.5 h-3.5 text-emerald-600 flex-shrink-0" />
+                    {rangeStatus.message || `${rangeStatus.name} — within delivery zone`}
+                  </p>
+                )}
+                {rangeStatus && rangeStatus.in_range === false && (
+                  <p className="text-[11px] font-semibold text-amber-800 flex items-center gap-1">
+                    <AlertTriangle className="w-3.5 h-3.5 text-amber-600 flex-shrink-0" />
+                    Outside delivery zone ({rangeStatus.distance_km ?? '—'} km away). Tap Edit to change address or pincode.
+                  </p>
+                )}
+              </div>
+            ) : (
+            <>
             <div>
               <label className="block text-xs font-semibold text-gray-700 mb-1">
                 {deliveryMode === 'pincode' ? 'Recipient Name*' : 'Customer / Recipient Name*'}
@@ -960,6 +1020,8 @@ export default function Cart() {
                   </div>
                 )}
               </div>
+            )}
+            </>
             )}
             <div>
               <label className="block text-xs font-semibold text-gray-700 mb-1">Add a note for your order (optional)</label>
