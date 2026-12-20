@@ -232,24 +232,29 @@ export default function Subscriptions() {
   const submitMilkSub = async (e: any) => {
     e.preventDefault()
     if (!user) { navigate('/login'); return }
-    if (!milkForm.delivery_address) { alert('Please enter delivery address'); return }
     if (!selectedMilkPlan) { alert('Please select a plan'); return }
     setSubmitting(true)
     try {
-      await req('POST', '/subscriptions/milk', {
-        plan_id: selectedMilkPlan.id,
-        quantity_ml: milkForm.quantity_ml,
-        frequency: milkForm.frequency,
-        custom_days: milkForm.custom_days,
-        delivery_address: milkForm.delivery_address,
-        delivery_time: milkForm.delivery_time,
-        start_date: new Date().toISOString().split('T')[0]
-      })
+      const qtyLabel = milkForm.quantity_ml >= 1000 ? `${milkForm.quantity_ml / 1000}kg` : `${milkForm.quantity_ml}g`
+      addItem({
+        id: -3000 - Number(selectedMilkPlan.id),
+        milk_plan_id: Number(selectedMilkPlan.id),
+        milk_config: {
+          quantity_ml: milkForm.quantity_ml,
+          frequency: milkForm.frequency,
+          custom_days: milkForm.custom_days,
+          delivery_time: milkForm.delivery_time,
+          delivery_address: milkForm.delivery_address,
+        },
+        name: `${selectedMilkPlan.name} (${qtyLabel} · ${milkForm.frequency} · ${milkForm.delivery_time})`,
+        price: Number(selectedMilkPlan.monthly_price),
+        base_price_value: Number(selectedMilkPlan.monthly_price),
+        image_url: '/images/chennai-daily-fresh-logo.jpg',
+        unit: 'mo',
+      }, 1)
       setShowMilkForm(false)
       setSelectedMilkPlan(null)
-      setMilkForm({ quantity_ml: 500, frequency: 'daily', delivery_address: '', delivery_time: 'morning', custom_days: [] })
-      alert('✓ Veggie box subscription created! Please upload payment proof to activate.')
-      load()
+      navigate('/cart')
     } catch (e: any) { alert(e.message) }
     setSubmitting(false)
   }
@@ -411,6 +416,35 @@ export default function Subscriptions() {
       {/* Veggie Box Subscriptions */}
       {tab === 'milk' && (
         <div className="px-5 py-5 space-y-4">
+          {/* Best Explanation Box for Fresh Produce Box Delivery */}
+          <div className="p-4 rounded-2xl bg-gradient-to-br from-emerald-50 via-rose-50/40 to-white border border-emerald-200">
+            <div className="flex items-start gap-3">
+              <div className="w-10 h-10 rounded-xl bg-brand-500 text-white flex items-center justify-center shrink-0 shadow-sm">
+                <Milk className="w-5 h-5" />
+              </div>
+              <div className="flex-1">
+                <h2 className="text-sm font-bold text-gray-900">How Fresh Produce Box Delivery Works</h2>
+                <p className="text-xs text-gray-600 mt-0.5 leading-relaxed">
+                  Choose your box weight, delivery frequency &amp; slot below, then checkout via <strong>Cash on Delivery or UPI</strong> just like our Package Deals.
+                </p>
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 mt-3 text-[11px]">
+                  <div className="p-2 rounded-xl bg-white/90 border border-emerald-100">
+                    <p className="font-bold text-brand-600">🥬 Morning Harvest</p>
+                    <p className="text-gray-500 mt-0.5">Hand-picked farm veggies &amp; greens packed fresh at dawn.</p>
+                  </div>
+                  <div className="p-2 rounded-xl bg-white/90 border border-emerald-100">
+                    <p className="font-bold text-brand-600">📅 Flexible Schedule</p>
+                    <p className="text-gray-500 mt-0.5">Pick 500g / 1kg / 2kg &amp; Morning (6–8 AM) or Evening (5–7 PM).</p>
+                  </div>
+                  <div className="p-2 rounded-xl bg-white/90 border border-emerald-100">
+                    <p className="font-bold text-brand-600">⏸ Pause Anytime</p>
+                    <p className="text-gray-500 mt-0.5">Travelling? Pause or resume your box in one tap anytime.</p>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+
           {/* Available Veggie Box Plans */}
           <div>
             <h2 className="text-sm font-bold text-gray-900 mb-3">Available Veggie Box Plans</h2>
@@ -504,7 +538,7 @@ export default function Subscriptions() {
                         <Play className="w-3 h-3" /> Resume
                       </button>
                     )}
-                    {(sub.status === 'active' || sub.status === 'paused') && (
+                    {(sub.status === 'active' || sub.status === 'paused' || sub.status === 'pending') && (
                       <button onClick={() => { if (confirm('Cancel this subscription?')) handleMilkAction(sub.id, 'cancel') }} className="flex items-center gap-1 px-3 py-1.5 bg-red-50 text-red-600 text-xs font-semibold rounded-lg hover:bg-red-100">
                         <X className="w-3 h-3" /> Cancel
                       </button>
@@ -570,10 +604,10 @@ export default function Subscriptions() {
                   </div>
                 )}
                 <div>
-                  <label className="block text-xs font-semibold text-gray-700 mb-1">Delivery Address *</label>
+                  <label className="block text-xs font-semibold text-gray-700 mb-1">Delivery Address (optional — or select saved address at checkout)</label>
                   <div className="relative">
                     <textarea value={milkForm.delivery_address} onChange={e => setMilkForm(f => ({ ...f, delivery_address: e.target.value }))}
-                      className="w-full px-3 py-2.5 pr-10 border border-gray-200 rounded-xl text-sm outline-none focus:ring-2 focus:ring-brand-500 resize-none" rows={2} required placeholder="Your delivery address" />
+                      className="w-full px-3 py-2.5 pr-10 border border-gray-200 rounded-xl text-sm outline-none focus:ring-2 focus:ring-brand-500 resize-none" rows={2} placeholder="Optional: enter address or pick saved address on checkout" />
                     <button type="button" onClick={getLocation} disabled={locating}
                       className="absolute right-2 top-2 p-1.5 bg-rose-50 rounded-lg hover:bg-rose-100 transition-colors" title="Use current location">
                       <MapPin className={`w-4 h-4 text-brand-500 ${locating ? 'animate-pulse' : ''}`} />
@@ -581,8 +615,9 @@ export default function Subscriptions() {
                   </div>
                 </div>
                 <button type="submit" disabled={submitting}
-                  className="w-full py-3 bg-brand-500 text-white font-bold text-sm rounded-xl hover:bg-brand-600 disabled:opacity-50">
-                  {submitting ? 'Creating...' : `Subscribe — ₹${selectedMilkPlan.monthly_price}/month`}
+                  className="w-full py-3 bg-brand-500 text-white font-bold text-sm rounded-xl hover:bg-brand-600 disabled:opacity-50 flex items-center justify-center gap-2">
+                  <ShoppingBag className="w-4 h-4" />
+                  {submitting ? 'Adding...' : `Add & Checkout — ₹${selectedMilkPlan.monthly_price}/month`}
                 </button>
               </form>
             </div>
