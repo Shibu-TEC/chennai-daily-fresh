@@ -1,0 +1,17 @@
+# /etc/systemd/system/thavaram-watchdog.service
+# Runs health watchdog — restarts app if it crashes
+
+[Unit]
+Description=Thavaram Watchdog
+After=thavaram.service
+Requires=thavaram.service
+
+[Service]
+Type=simple
+User=ubuntu
+ExecStart=/bin/bash /opt/thavaram/watchtower.sh
+Restart=always
+RestartSec=10s
+
+[Install]
+WantedBy=multi-user.target

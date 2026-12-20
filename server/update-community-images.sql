@@ -1,0 +1,10 @@
+UPDATE community_posts SET images = '{"https://images.unsplash.com/photo-1596797038530-2c107229654b?w=600&h=400&fit=crop"}' WHERE title LIKE '%Tomato Rice%';
+UPDATE community_posts SET images = '{"https://images.unsplash.com/photo-1590301157890-4810ed352733?w=600&h=400&fit=crop"}' WHERE title LIKE '%smoothie bowl%';
+UPDATE community_posts SET images = '{"https://images.unsplash.com/photo-1474979266404-7f28db3f3c1b?w=600&h=400&fit=crop"}' WHERE title LIKE '%deep frying%';
+UPDATE community_posts SET images = '{"https://images.unsplash.com/photo-1630383249896-424e482df921?w=600&h=400&fit=crop"}' WHERE title LIKE '%Millet Dosa%';
+UPDATE community_posts SET images = '{"https://images.unsplash.com/photo-1540420773420-3366772f4999?w=600&h=400&fit=crop"}' WHERE title LIKE '%Fresh vegetables%';
+UPDATE community_posts SET images = '{"https://images.unsplash.com/photo-1604431696980-07e518647610?w=600&h=400&fit=crop"}' WHERE title LIKE '%jaggery%';
+UPDATE community_posts SET images = '{"https://images.unsplash.com/photo-1586201375761-83865001e31c?w=600&h=400&fit=crop"}' WHERE title LIKE '%Ragi porridge%';
+UPDATE community_posts SET images = '{"https://images.unsplash.com/photo-1615485500704-8e990f9900f7?w=600&h=400&fit=crop"}' WHERE title LIKE '%Turmeric milk%';
+UPDATE community_posts SET images = '{"https://images.unsplash.com/photo-1488459716781-31db52582fe9?w=600&h=400&fit=crop"}' WHERE title LIKE '%Organic vs Regular%';
+UPDATE community_posts SET images = '{"https://images.unsplash.com/photo-1599599810769-bcde5a160d32?w=600&h=400&fit=crop"}' WHERE title LIKE '%Coconut chutney%';

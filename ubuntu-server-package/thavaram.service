@@ -1,0 +1,21 @@
+# /etc/systemd/system/thavaram.service
+# Auto-starts Docker stack on boot
+
+[Unit]
+Description=Thavaram App
+After=network-online.target docker.service
+Wants=network-online.target
+Requires=docker.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+User=ubuntu
+WorkingDirectory=/opt/thavaram
+ExecStart=/usr/bin/docker compose --env-file /opt/thavaram/.env -f /opt/thavaram/docker-compose.yml up -d --remove-orphans
+ExecStop=/usr/bin/docker compose --env-file /opt/thavaram/.env -f /opt/thavaram/docker-compose.yml down
+Restart=on-failure
+RestartSec=10s
+
+[Install]
+WantedBy=multi-user.target

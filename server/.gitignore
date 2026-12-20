@@ -1,0 +1,18 @@
+node_modules/
+.env
+.env.local
+.env.*.local
+uploads/
+# Keep static seed images that ship with the app
+!uploads/_thumbs/
+!uploads/_thumbs/**
+!uploads/categories/healthy_breakfast_series.webp
+!uploads/categories/categories_1785416677508.jpg
+*.log
+dist/
+*.pem
+*.key
+private_key.json
+google-drive-key.json
+secrets/
+.secrets/

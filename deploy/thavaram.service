@@ -1,0 +1,39 @@
+# Install: sudo cp /opt/thavaram/deploy/thavaram.service /etc/systemd/system/
+#          sudo systemctl daemon-reload && sudo systemctl enable --now thavaram
+
+[Unit]
+Description=Thavaram App (Docker Compose)
+After=network-online.target docker.service
+Wants=network-online.target
+Requires=docker.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+User=ubuntu
+Group=ubuntu
+WorkingDirectory=/opt/thavaram
+
+ExecStart=/usr/bin/docker compose \
+  --env-file /opt/thavaram/.env \
+  -f /opt/thavaram/docker-compose.yml \
+  up -d --remove-orphans
+
+ExecStop=/usr/bin/docker compose \
+  --env-file /opt/thavaram/.env \
+  -f /opt/thavaram/docker-compose.yml \
+  down
+
+ExecReload=/usr/bin/docker compose \
+  --env-file /opt/thavaram/.env \
+  -f /opt/thavaram/docker-compose.yml \
+  up -d --remove-orphans
+
+Restart=on-failure
+RestartSec=10s
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=thavaram
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,148 @@
+# =============================================================================
+# Thavaram App — Docker Compose (Ubuntu Production)
+#
+# Services:
+#   db           — PostgreSQL 16 (local, fast, persistent)
+#   thavaram     — Express backend + built React frontend (port 5174)
+#   cloudflared  — Cloudflare Tunnel → exposes port 5174 as thavaram.in
+#   watchtower   — polls GHCR every 5 min, auto-updates thavaram image
+#
+# Access:
+#   Public:        https://thavaram.in  (via Cloudflare Tunnel)
+#   Tailscale LAN: http://<tailscale-ip>:5174  (direct, for admin/debug)
+#   Local:         http://localhost:5174
+#
+# Start:   docker compose up -d
+# Logs:    docker compose logs -f thavaram
+# Update:  docker compose pull thavaram && docker compose up -d thavaram
+# =============================================================================
+
+services:
+
+  # ── PostgreSQL ───────────────────────────────────────────────────────────────
+  db:
+    image: postgres:16-alpine
+    container_name: thavaram-db
+    restart: always
+    environment:
+      POSTGRES_DB: thavaram
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${DB_PASSWORD:-thavaram2026}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    networks:
+      - internal
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d thavaram"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    stop_grace_period: 30s
+
+  # ── Application ──────────────────────────────────────────────────────────────
+  thavaram:
+    image: ghcr.io/shibu-tec/thavaram-app:latest
+    container_name: thavaram
+    restart: always
+    depends_on:
+      db:
+        condition: service_healthy
+    # Bind to all interfaces so both Cloudflare Tunnel AND Tailscale can reach it
+    ports:
+      - "0.0.0.0:5174:5174"
+    environment:
+      NODE_ENV: production
+      PORT: 5174
+      LOCAL_PG_URL: ${LOCAL_PG_URL}
+      NEON_PG_URL: ${NEON_PG_URL:-}
+      JWT_ACCESS_SECRET: ${JWT_ACCESS_SECRET}
+      JWT_ACCESS_EXPIRES_IN: ${JWT_ACCESS_EXPIRES_IN:-15m}
+      JWT_REFRESH_SECRET: ${JWT_REFRESH_SECRET}
+      JWT_REFRESH_EXPIRES_IN: ${JWT_REFRESH_EXPIRES_IN:-7d}
+      SESSION_SECRET: ${SESSION_SECRET}
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID}
+      GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET}
+      EMAIL_HOST: ${EMAIL_HOST}
+      EMAIL_PORT: ${EMAIL_PORT:-587}
+      EMAIL_USER: ${EMAIL_USER}
+      EMAIL_PASS: ${EMAIL_PASS}
+      EMAIL_FROM: ${EMAIL_FROM}
+      TWILIO_ACCOUNT_SID: ${TWILIO_ACCOUNT_SID:-}
+      TWILIO_AUTH_TOKEN: ${TWILIO_AUTH_TOKEN:-}
+      TWILIO_PHONE_NUMBER: ${TWILIO_PHONE_NUMBER:-}
+      TWILIO_WHATSAPP_NUMBER: ${TWILIO_WHATSAPP_NUMBER:-}
+      CLOUDINARY_CLOUD_NAME: ${CLOUDINARY_CLOUD_NAME}
+      CLOUDINARY_API_KEY: ${CLOUDINARY_API_KEY}
+      CLOUDINARY_API_SECRET: ${CLOUDINARY_API_SECRET}
+      VAPID_PUBLIC_KEY: ${VAPID_PUBLIC_KEY}
+      VAPID_PRIVATE_KEY: ${VAPID_PRIVATE_KEY}
+      VAPID_EMAIL: ${VAPID_EMAIL}
+      COMMUNITY_SECRET: ${COMMUNITY_SECRET}
+      LICENSE_KEY: ${LICENSE_KEY}
+      LICENSE_SERVER_URL: ${LICENSE_SERVER_URL:-https://buildinblocz.com/api/licenses/validate}
+      APP_VERSION: ${APP_VERSION:-1.0.0}
+    volumes:
+      # Persist uploads, logs and backups on the host so they survive container updates
+      - ./uploads:/app/uploads
+      - ./logs:/app/logs
+      - ./backups:/app/backups
+    networks:
+      - internal
+    healthcheck:
+      test: ["CMD-SHELL", "curl -sf http://localhost:5174/api/health || exit 1"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 30s
+
+  # ── Cloudflare Tunnel ────────────────────────────────────────────────────────
+  # Routes thavaram.in → http://thavaram:5174 (internal service name)
+  # Get tunnel token: dash.cloudflare.com → Zero Trust → Networks → Tunnels
+  # In the tunnel config, set: service = http://thavaram:5174
+  cloudflared:
+    image: cloudflare/cloudflared:latest
+    container_name: thavaram-tunnel
+    restart: always
+    command: tunnel --no-autoupdate run --token ${CLOUDFLARE_TUNNEL_TOKEN}
+    depends_on:
+      thavaram:
+        condition: service_healthy
+    networks:
+      - internal
+    healthcheck:
+      test: ["CMD", "cloudflared", "--version"]
+      timeout: 10s
+      interval: 30s
+      retries: 3
+      start_period: 15s
+
+  # ── Watchtower — auto-update ─────────────────────────────────────────────────
+  # Watches the thavaram container only (not db or cloudflared).
+  # Every 5 minutes: checks GHCR for a newer image → pulls → recreates container.
+  # Needs ~/.docker/config.json with GHCR login for private images.
+  watchtower:
+    image: containrrr/watchtower
+    container_name: thavaram-updater
+    restart: always
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      - /root/.docker/config.json:/config.json:ro
+    environment:
+      WATCHTOWER_POLL_INTERVAL: 300
+      WATCHTOWER_CLEANUP: "true"
+      WATCHTOWER_INCLUDE_STOPPED: "false"
+      WATCHTOWER_LABEL_ENABLE: "false"
+      DOCKER_CONFIG: /
+      WATCHTOWER_NO_PULL: "false"
+      WATCHTOWER_INCLUDE_RESTARTING: "true"
+    command: --api-version 1.40 thavaram
+    networks:
+      - internal
+
+networks:
+  internal:
+    driver: bridge
+
+volumes:
+  pgdata:
+    driver: local

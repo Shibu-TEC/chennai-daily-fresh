@@ -1,0 +1,119 @@
+import { Router, Request, Response } from 'express'
+import { query, dualWrite } from '../db'
+import { auth } from '../middleware/auth'
+
+const router = Router()
+
+// Points awarded per ₹100 spent
+const POINTS_PER_100 = 1
+// Points value: 100 points = ₹10
+const POINTS_VALUE = 0.10
+
+// GET /api/loyalty/balance — get my points balance
+router.get('/balance', auth, async (req: Request, res: Response) => {
+  try {
+    const userId = (req as any).user.id
+    const { rows } = await query(
+      'SELECT COALESCE(SUM(points),0) AS balance FROM loyalty_points WHERE user_id=$1',
+      [userId]
+    )
+    const balance = parseInt(rows[0]?.balance || '0')
+    res.json({ balance, value: (balance * POINTS_VALUE).toFixed(2), points_per_100: POINTS_PER_100 })
+  } catch (e: any) { res.status(500).json({ error: e.message }) }
+})
+
+// GET /api/loyalty/history — get my points history
+router.get('/history', auth, async (req: Request, res: Response) => {
+  try {
+    const { rows } = await query(
+      'SELECT * FROM loyalty_points WHERE user_id=$1 ORDER BY created_at DESC LIMIT 50',
+      [(req as any).user.id]
+    )
+    res.json({ results: rows })
+  } catch (e: any) { res.status(500).json({ error: e.message }) }
+})
+
+// POST /api/loyalty/redeem — redeem points at checkout
+router.post('/redeem', auth, async (req: Request, res: Response) => {
+  try {
+    const { points_to_use } = req.body
+    const userId = (req as any).user.id
+    if (!points_to_use || points_to_use < 10) return res.status(400).json({ error: 'Minimum 10 points to redeem' })
+
+    const { rows } = await query(
+      'SELECT COALESCE(SUM(points),0) AS balance FROM loyalty_points WHERE user_id=$1',
+      [userId]
+    )
+    const balance = parseInt(rows[0]?.balance || '0')
+    if (points_to_use > balance) return res.status(400).json({ error: 'Insufficient points' })
+
+    const discount = parseFloat((points_to_use * POINTS_VALUE).toFixed(2))
+    res.json({ ok: true, points_used: points_to_use, discount_value: discount })
+  } catch (e: any) { res.status(500).json({ error: e.message }) }
+})
+
+// Internal: award points for an order (called from orders.ts after order creation)
+export async function awardOrderPoints(userId: number, orderTotal: number, orderNumber: string): Promise<void> {
+  try {
+    const points = Math.floor(orderTotal / 100) * POINTS_PER_100
+    if (points <= 0) return
+    await dualWrite(
+      'INSERT INTO loyalty_points (user_id, points, reason, reference) VALUES ($1,$2,$3,$4)',
+      [userId, points, 'order', orderNumber]
+    )
+    await dualWrite(
+      'UPDATE users SET loyalty_points_balance = loyalty_points_balance + $1 WHERE id=$2',
+      [points, userId]
+    )
+    console.log(`[Loyalty] Awarded ${points} points to user ${userId} for order ${orderNumber}`)
+  } catch (e: any) { console.warn('[Loyalty] Award failed:', e.message) }
+}
+
+// Internal: deduct points on redemption
+export async function deductPoints(userId: number, points: number, orderNumber: string): Promise<void> {
+  try {
+    await dualWrite(
+      'INSERT INTO loyalty_points (user_id, points, reason, reference) VALUES ($1,$2,$3,$4)',
+      [userId, -points, 'redeem', orderNumber]
+    )
+    await dualWrite(
+      'UPDATE users SET loyalty_points_balance = GREATEST(loyalty_points_balance - $1, 0) WHERE id=$2',
+      [points, userId]
+    )
+  } catch (e: any) { console.warn('[Loyalty] Deduct failed:', e.message) }
+}
+
+// Admin: GET all user balances
+router.get('/admin/balances', auth, async (req: Request, res: Response) => {
+  try {
+    if ((req as any).user.role !== 'admin') return res.status(403).json({ error: 'Admin only' })
+    const { rows } = await query(`
+      SELECT u.id, u.username, u.first_name, u.phone,
+        COALESCE(SUM(lp.points),0) AS balance
+      FROM users u
+      LEFT JOIN loyalty_points lp ON lp.user_id = u.id
+      WHERE u.role = 'buyer'
+      GROUP BY u.id ORDER BY balance DESC LIMIT 100`)
+    res.json({ results: rows })
+  } catch (e: any) { res.status(500).json({ error: e.message }) }
+})
+
+// Admin: add/remove points manually
+router.post('/admin/adjust', auth, async (req: Request, res: Response) => {
+  try {
+    if ((req as any).user.role !== 'admin') return res.status(403).json({ error: 'Admin only' })
+    const { user_id, points, reason } = req.body
+    if (!user_id || !points) return res.status(400).json({ error: 'user_id and points required' })
+    await dualWrite(
+      'INSERT INTO loyalty_points (user_id, points, reason, reference) VALUES ($1,$2,$3,$4)',
+      [user_id, points, reason || 'manual', 'admin']
+    )
+    await dualWrite(
+      'UPDATE users SET loyalty_points_balance = GREATEST(loyalty_points_balance + $1, 0) WHERE id=$2',
+      [points, user_id]
+    )
+    res.json({ ok: true, message: `${points > 0 ? 'Added' : 'Removed'} ${Math.abs(points)} points` })
+  } catch (e: any) { res.status(500).json({ error: e.message }) }
+})
+
+export default router

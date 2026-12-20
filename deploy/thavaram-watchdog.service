@@ -1,0 +1,23 @@
+# Install: sudo cp /opt/thavaram/deploy/thavaram-watchdog.service /etc/systemd/system/
+#          sudo systemctl daemon-reload && sudo systemctl enable --now thavaram-watchdog
+
+[Unit]
+Description=Thavaram Health Watchdog (auto-restart on crash)
+After=network-online.target docker.service thavaram.service
+Wants=network-online.target
+Requires=thavaram.service
+
+[Service]
+Type=simple
+User=ubuntu
+Group=ubuntu
+ExecStart=/bin/bash /opt/thavaram/deploy/watchtower.sh
+Restart=always
+RestartSec=10s
+Environment="PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=thavaram-watchdog
+
+[Install]
+WantedBy=multi-user.target

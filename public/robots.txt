@@ -1,0 +1,13 @@
+﻿User-agent: *
+Allow: /
+Disallow: /admin/
+Disallow: /api/
+Disallow: /cart
+Disallow: /checkout
+Disallow: /account
+Disallow: /orders
+Disallow: /login
+Disallow: /chat
+Disallow: /search
+
+Sitemap: https://chennaidailyfresh.in/sitemap.xml

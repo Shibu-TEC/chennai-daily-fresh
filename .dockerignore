@@ -1,0 +1,13 @@
+node_modules
+server/node_modules
+server/dist
+dist
+.git
+.kiro
+.github
+*.log
+server/.env
+server/uploads
+uploads
+logs
+cloudflared

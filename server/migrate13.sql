@@ -1,0 +1,8 @@
+-- legal_pages was created on some databases with an older column set
+ALTER TABLE legal_pages ADD COLUMN IF NOT EXISTS title VARCHAR(200) NOT NULL DEFAULT '';
+ALTER TABLE legal_pages ADD COLUMN IF NOT EXISTS slug VARCHAR(100);
+ALTER TABLE legal_pages ADD COLUMN IF NOT EXISTS content TEXT DEFAULT '';
+ALTER TABLE legal_pages ADD COLUMN IF NOT EXISTS meta_description TEXT DEFAULT '';
+ALTER TABLE legal_pages ADD COLUMN IF NOT EXISTS is_published BOOLEAN DEFAULT true;
+ALTER TABLE legal_pages ADD COLUMN IF NOT EXISTS created_at TIMESTAMPTZ DEFAULT NOW();
+ALTER TABLE legal_pages ADD COLUMN IF NOT EXISTS updated_at TIMESTAMPTZ DEFAULT NOW();

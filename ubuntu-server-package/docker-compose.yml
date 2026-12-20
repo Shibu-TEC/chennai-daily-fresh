@@ -1,0 +1,126 @@
+name: thavaram
+
+services:
+
+  db:
+    image: postgres:16-alpine
+    container_name: thavaram-db
+    restart: always
+    environment:
+      POSTGRES_DB: thavaram
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${DB_PASSWORD:-thavaram2026}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    networks:
+      - internal
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d thavaram"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    stop_grace_period: 30s
+
+  thavaram:
+    image: ghcr.io/shibu-tec/thavaram-app:latest
+    container_name: thavaram
+    restart: always
+    pull_policy: always
+    dns:
+      - 8.8.8.8
+      - 1.1.1.1
+    depends_on:
+      db:
+        condition: service_healthy
+    # 0.0.0.0 = reachable via Tailscale IP AND localhost
+    ports:
+      - "0.0.0.0:5174:5174"
+    environment:
+      NODE_ENV: production
+      PORT: 5174
+      LOCAL_PG_URL: postgresql://postgres:${DB_PASSWORD:-thavaram2026}@db:5432/thavaram
+      NEON_PG_URL: ${NEON_PG_URL:-}
+      JWT_SECRET: ${JWT_SECRET}
+      SESSION_SECRET: ${SESSION_SECRET}
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID}
+      EMAIL_HOST: ${EMAIL_HOST}
+      EMAIL_PORT: ${EMAIL_PORT:-587}
+      EMAIL_USER: ${EMAIL_USER}
+      EMAIL_PASS: ${EMAIL_PASS}
+      TWILIO_ACCOUNT_SID: ${TWILIO_ACCOUNT_SID:-}
+      TWILIO_AUTH_TOKEN: ${TWILIO_AUTH_TOKEN:-}
+      TWILIO_PHONE_NUMBER: ${TWILIO_PHONE_NUMBER:-}
+      TWILIO_WHATSAPP_NUMBER: ${TWILIO_WHATSAPP_NUMBER:-}
+      TWILIO_TMPL_ORDER_CONFIRMED: ${TWILIO_TMPL_ORDER_CONFIRMED:-}
+      TWILIO_TMPL_OUT_FOR_DELIVERY: ${TWILIO_TMPL_OUT_FOR_DELIVERY:-}
+      TWILIO_TMPL_DELIVERY_REMINDER: ${TWILIO_TMPL_DELIVERY_REMINDER:-}
+      TWILIO_TMPL_WELCOME: ${TWILIO_TMPL_WELCOME:-}
+      TWILIO_TMPL_PROMO: ${TWILIO_TMPL_PROMO:-}
+      CLOUDINARY_CLOUD_NAME: ${CLOUDINARY_CLOUD_NAME}
+      CLOUDINARY_API_KEY: ${CLOUDINARY_API_KEY}
+      CLOUDINARY_API_SECRET: ${CLOUDINARY_API_SECRET}
+      VAPID_PUBLIC_KEY: ${VAPID_PUBLIC_KEY}
+      VAPID_PRIVATE_KEY: ${VAPID_PRIVATE_KEY}
+      VAPID_EMAIL: ${VAPID_EMAIL}
+      COMMUNITY_SECRET: ${COMMUNITY_SECRET}
+      LICENSE_KEY: ${LICENSE_KEY}
+      LICENSE_SERVER_URL: ${LICENSE_SERVER_URL:-https://buildinblocz.com/api/licenses/validate}
+      APP_VERSION: ${APP_VERSION:-1.0.0}
+      RAZORPAY_KEY_ID: ${RAZORPAY_KEY_ID:-}
+      RAZORPAY_KEY_SECRET: ${RAZORPAY_KEY_SECRET:-}
+    volumes:
+      - ./uploads:/app/uploads
+      - ./logs:/app/logs
+    networks:
+      - internal
+    healthcheck:
+      test: ["CMD-SHELL", "curl -sf http://localhost:5174/api/health || exit 1"]
+      interval: 30s
+      timeout: 10s
+      retries: 10
+      start_period: 60s
+
+  cloudflared:
+    image: cloudflare/cloudflared:latest
+    container_name: thavaram-tunnel
+    restart: always
+    command: tunnel --no-autoupdate run --token ${CLOUDFLARE_TUNNEL_TOKEN}
+    depends_on:
+      thavaram:
+        condition: service_healthy
+    networks:
+      - internal
+    healthcheck:
+      test: ["CMD", "cloudflared", "--version"]
+      timeout: 10s
+      interval: 30s
+      retries: 3
+      start_period: 15s
+
+  # Watchtower auto-updates thavaram container every 5 minutes
+  watchtower:
+    image: containrrr/watchtower
+    container_name: thavaram-updater
+    restart: always
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      - /root/.docker/config.json:/config.json:ro
+    environment:
+      WATCHTOWER_POLL_INTERVAL: 300
+      WATCHTOWER_CLEANUP: "true"
+      WATCHTOWER_INCLUDE_STOPPED: "false"
+      WATCHTOWER_LABEL_ENABLE: "false"
+      DOCKER_CONFIG: /config.json
+      WATCHTOWER_NO_PULL: "false"
+      WATCHTOWER_INCLUDE_RESTARTING: "true"
+    command: --api-version 1.40 thavaram
+    networks:
+      - internal
+
+networks:
+  internal:
+    driver: bridge
+
+volumes:
+  pgdata:
+    driver: local

@@ -1,0 +1,7 @@
+tunnel: 71393fe8-055d-4aad-b4ff-313d4e315881
+credentials-file: C:\Users\ZEKE\.cloudflared\71393fe8-055d-4aad-b4ff-313d4e315881.json
+
+ingress:
+  - hostname: thavaram.in
+    service: http://localhost:5174
+  - service: http_status:404

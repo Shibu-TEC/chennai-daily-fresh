@@ -1,0 +1,730 @@
+import { usePageMeta } from '../../hooks/usePageMeta'
+import { useState, useEffect } from 'react'
+import { Link, useNavigate } from 'react-router-dom'
+import { Plus, Minus, Trash2, ShoppingBag, ArrowLeft, Truck, Calendar, ChevronRight, X, CheckCircle, Tag, Locate, AlertTriangle } from 'lucide-react'
+import { useCart } from '../../context/CartContext'
+import { useAuth } from '../../context/AuthContext'
+
+// Step indicator
+function StepBar({ step }: { step: number }) {
+  const steps = ['Cart', 'Checkout', 'Done']
+  return (
+    <div className="flex items-center justify-center gap-2 py-3 px-4 bg-gray-50 border-b border-gray-100">
+      {steps.map((s, i) => (
+        <div key={s} className="flex items-center gap-2">
+          <div className={`flex items-center gap-1.5 ${i < step ? 'text-brand-500' : i === step ? 'text-brand-600' : 'text-gray-300'}`}>
+            <div className={`w-6 h-6 rounded-full flex items-center justify-center text-[10px] font-bold border-2 ${i < step ? 'bg-brand-500 border-brand-500 text-white' : i === step ? 'border-brand-500 text-brand-600' : 'border-gray-200 text-gray-300'}`}>
+              {i < step ? '' : i + 1}
+            </div>
+            <span className="text-xs font-medium hidden sm:block">{s}</span>
+          </div>
+          {i < steps.length - 1 && <div className={`w-8 h-0.5 ${i < step ? 'bg-brand-500' : 'bg-gray-200'}`} />}
+        </div>
+      ))}
+    </div>
+  )
+}
+
+export default function Cart() {
+  usePageMeta('Your Cart | Chennai Daily Fresh', undefined, '/cart', true)
+  const { items, updateQty, removeItem, subtotal, mrpTotal, savings, clearCart } = useCart()
+  const { user } = useAuth()
+  const navigate = useNavigate()
+  const [step, setStep] = useState(0) // 0=cart, 1=checkout, 2=success
+
+  // Delivery info
+  const [deliveryInfo, setDeliveryInfo] = useState<any>(null)
+  const [selectedDate, setSelectedDate] = useState<string | null>(null)
+
+  // Promo code
+  const [promoInput, setPromoInput] = useState('')
+  const [promoResult, setPromoResult] = useState<any>(null)
+  const [promoLoading, setPromoLoading] = useState(false)
+
+  // Subscription discount
+  const [subDiscount, setSubDiscount] = useState<any>(null)
+
+  // Checkout form
+  const [form, setForm] = useState({ name: '', phone: '', email: '', address: '', notes: '', payment_method: 'cod' })
+  const [errors, setErrors] = useState<any>({})
+  const [placing, setPlacing] = useState(false)
+  const [order, setOrder] = useState<any>(null)
+  const [razorpayKey, setRazorpayKey] = useState<string | null>(null)
+  const [locatingAddr, setLocatingAddr] = useState(false)
+  const [rangeStatus, setRangeStatus] = useState<any>(() => {
+    try {
+      const raw = localStorage.getItem('chennai_daily_fresh_location_data')
+      return raw ? JSON.parse(raw) : null
+    } catch { return null }
+  })
+
+  useEffect(() => {
+    const onLoc = (ev: any) => setRangeStatus(ev.detail)
+    window.addEventListener('vfm:location-updated', onLoc)
+    return () => window.removeEventListener('vfm:location-updated', onLoc)
+  }, [])
+
+  const detectAddressGps = () => {
+    if (!navigator.geolocation) { alert('GPS location not supported by this browser'); return }
+    setLocatingAddr(true)
+    navigator.geolocation.getCurrentPosition(
+      async (pos) => {
+        const lat = Number(pos.coords.latitude.toFixed(6))
+        const lng = Number(pos.coords.longitude.toFixed(6))
+        try {
+          const [nomRes, rangeRes] = await Promise.all([
+            fetch(`https://nominatim.openstreetmap.org/reverse?lat=${lat}&lon=${lng}&format=json`).then(r => r.json()).catch(() => null),
+            fetch(`/api/delivery/check-range?lat=${lat}&lng=${lng}`).then(r => r.json()).catch(() => ({ in_range: true })),
+          ])
+          const fullAddr = nomRes?.display_name || `${lat}, ${lng}`
+          setForm(prev => ({ ...prev, address: fullAddr }))
+          const shortName = nomRes?.address?.suburb || nomRes?.address?.city || nomRes?.address?.town || 'Current Location'
+          const meta = {
+            name: shortName,
+            lat,
+            lng,
+            in_range: rangeRes.in_range !== false,
+            distance_km: rangeRes.distance_km,
+            max_km: rangeRes.max_km,
+            message: rangeRes.message,
+          }
+          setRangeStatus(meta)
+          localStorage.setItem('chennai_daily_fresh_location', shortName)
+          localStorage.setItem('chennai_daily_fresh_location_data', JSON.stringify(meta))
+          window.dispatchEvent(new CustomEvent('vfm:location-updated', { detail: meta }))
+        } finally {
+          setLocatingAddr(false)
+        }
+      },
+      () => { setLocatingAddr(false); alert('Location access denied. Please enter your address manually.') },
+      { enableHighAccuracy: true, timeout: 10000 }
+    )
+  }
+
+  useEffect(() => {
+    fetch('/api/payments/razorpay-key').then(r => r.json()).then(d => { if (d.key_id) setRazorpayKey(d.key_id) }).catch(() => {})
+  }, [])
+
+  const deliveryFee = (promoResult?.free_delivery || subDiscount?.free_delivery) ? 0 : (subtotal >= 500 ? 0 : 40)
+  const promoDiscount = promoResult?.discount || 0
+  const subscriptionDiscount = subDiscount?.discount_percentage ? Math.round(subtotal * subDiscount.discount_percentage / 100 * 100) / 100 : 0
+  const total = subtotal - promoDiscount - subscriptionDiscount + deliveryFee
+
+  useEffect(() => {
+    fetch('/api/delivery/next-dates')
+      .then(r => r.json())
+      .then(data => {
+        if (data && data.dates) {
+          setDeliveryInfo(data)
+          const first = data.dates.find((d: any) => d.available)
+          if (first) setSelectedDate(first.date)
+        } else {
+          // Fallback: build 14 days with Tue+Fri as delivery days
+          buildFallbackDates()
+        }
+      })
+      .catch(() => buildFallbackDates())
+  }, [])
+
+  function buildFallbackDates() {
+    const dates: any[] = []
+    for (let i = 0; i < 14; i++) {
+      const d = new Date()
+      d.setDate(d.getDate() + i)
+      const dow = d.getDay()
+      const dateStr = d.toISOString().split('T')[0]
+      const available = (dow === 2 || dow === 5) // Tue or Fri
+      dates.push({
+        date: dateStr,
+        dayName: ['Sun','Mon','Tue','Wed','Thu','Fri','Sat'][dow],
+        dateNum: d.getDate(),
+        available,
+        isToday: i === 0,
+        isTomorrow: i === 1,
+        isHoliday: false,
+      })
+    }
+    const fallback = { dates, nextAvailable: dates.find(d => d.available), settings: { delivery_time_start: '06:00', delivery_time_end: '09:00' } }
+    setDeliveryInfo(fallback)
+    const first = dates.find(d => d.available)
+    if (first) setSelectedDate(first.date)
+  }
+
+  useEffect(() => {
+    if (user) {
+      fetch('/api/subscriptions/checkout-discount', { credentials: 'include' })
+        .then(r => r.json())
+        .then(data => { if (data.discount_percentage > 0) setSubDiscount(data) })
+        .catch(() => {})
+    }
+  }, [user])
+
+  useEffect(() => {
+    if (user) setForm(f => ({
+      ...f,
+      name: user.first_name || user.username || '',
+      phone: user.phone || '',
+      email: user.email || ''
+    }))
+  }, [user])
+
+  const applyPromo = async () => {
+    if (!promoInput.trim()) return
+    if (!user) {
+      setPromoResult({ valid: false, error: 'Please login to apply promo codes' })
+      return
+    }
+    setPromoLoading(true)
+    setPromoResult(null)
+    try {
+      const res = await fetch('/api/orders/validate-promo', {
+        method: 'POST', credentials: 'include',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ code: promoInput.trim().toUpperCase(), order_total: subtotal })
+      })
+      const data = await res.json()
+      if (!res.ok) setPromoResult({ valid: false, error: data.error || 'Invalid promo code' })
+      else setPromoResult(data)
+    } catch { setPromoResult({ valid: false, error: 'Failed to validate. Please try again.' }) }
+    setPromoLoading(false)
+  }
+
+  const removePromo = () => { setPromoResult(null); setPromoInput('') }
+
+  const goCheckout = () => {
+    if (!user) { navigate('/login'); return }
+    setStep(1)
+    window.scrollTo({ top: 0, behavior: 'smooth' })
+  }
+
+  const handlePlaceOrder = () => {
+    if (!validate()) return
+    placeOrder()
+  }
+
+  const validate = () => {
+    const e: any = {}
+    if (!form.name.trim()) e.name = 'Required'
+    if (!form.phone.trim()) e.phone = 'Required'
+    if (!form.address.trim()) e.address = 'Required'
+    if (!selectedDate) e.date = 'Select a delivery date'
+    setErrors(e)
+    return Object.keys(e).length === 0
+  }
+
+  const placeOrder = async () => {
+    if (rangeStatus && rangeStatus.in_range === false) {
+      alert(rangeStatus.message || `Sorry, delivery is only available within ${rangeStatus.max_km || 10} km of our shop.`)
+      return
+    }
+    setPlacing(true)
+    try {
+      const res = await fetch('/api/orders', {
+        method: 'POST', credentials: 'include',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          items: items.map((i: any) => ({ product_id: i.id, name: i.name, qty: i.qty, price: i.price, sku_id: null })),
+          total_amount: total.toFixed(2),
+          subtotal: subtotal.toFixed(2),
+          promo_code: promoResult?.valid ? promoInput.toUpperCase() : '',
+          promo_discount: promoDiscount.toFixed(2),
+          subscription_discount: subscriptionDiscount.toFixed(2),
+          payment_method: form.payment_method,
+          shipping_address: form.address,
+          customer_name: form.name,
+          customer_phone: form.phone,
+          customer_email: form.email,
+          notes: [selectedDate ? `Delivery: ${selectedDate}` : '', form.notes].filter(Boolean).join(' | ')
+        })
+      })
+      const data = await res.json()
+      if (data.ok || data.order_id) {
+        // Razorpay — open payment dialog
+        if (form.payment_method === 'razorpay' && razorpayKey && data.order_id) {
+          const rzpRes = await fetch('/api/payments/create-razorpay-order', {
+            method: 'POST', credentials: 'include',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ order_id: data.order_id, amount: total.toFixed(2) })
+          }).then(r => r.json())
+
+          if (rzpRes.ok && (window as any).Razorpay) {
+            const rzp = new (window as any).Razorpay({
+              key: razorpayKey,
+              amount: rzpRes.amount,
+              currency: 'INR',
+              order_id: rzpRes.razorpay_order_id,
+              name: 'Chennai Daily Fresh',
+              description: `Order #${data.order_number}`,
+              prefill: { name: form.name, contact: form.phone, email: form.email },
+              theme: { color: '#d41955' },
+              handler: async (response: any) => {
+                const verify = await fetch('/api/payments/verify-razorpay', {
+                  method: 'POST', credentials: 'include',
+                  headers: { 'Content-Type': 'application/json' },
+                  body: JSON.stringify({ ...response, order_id: data.order_id })
+                }).then(r => r.json())
+                if (verify.ok) {
+                  setOrder({ ...data, total: total.toFixed(2) })
+                  clearCart(); setStep(2); window.scrollTo(0, 0)
+                } else { alert(verify.error || 'Payment verification failed'); setPlacing(false) }
+              },
+              modal: { ondismiss: () => { setPlacing(false) } }
+            })
+            rzp.open()
+            return
+          } else {
+            // Razorpay SDK not loaded — fall back to UPI
+            alert('Razorpay not available. Please use UPI payment.')
+            setPlacing(false)
+            return
+          }
+        }
+        setOrder({ ...data, order_number: data.order_number, total: total.toFixed(2) })
+        clearCart()
+        setStep(2)
+        window.scrollTo(0, 0)
+      } else {
+        alert(data.error || 'Order failed')
+      }
+    } catch (e: any) { alert('Error: ' + e.message) }
+    setPlacing(false)
+  }
+
+  const f = (k: string, v: any) => setForm(p => ({ ...p, [k]: v }))
+
+  // €€€ SUCCESS €€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€
+  if (step === 2 && order) {
+    return (
+      <div className="max-w-lg mx-auto bg-white min-h-screen flex flex-col items-center justify-center px-6 py-12 text-center">
+        <div className="w-20 h-20 bg-rose-100 rounded-full flex items-center justify-center mb-5">
+          <CheckCircle className="w-10 h-10 text-brand-500" />
+        </div>
+        <h1 className="text-2xl font-bold text-gray-900">Order Placed!</h1>
+        <p className="text-gray-500 mt-2 text-sm">Your order has been confirmed</p>
+
+        <div className="mt-5 w-full bg-rose-50 border border-rose-200 rounded-2xl p-5 text-left space-y-2.5">
+          <div className="flex justify-between text-sm"><span className="text-gray-500">Order Number</span><span className="font-bold text-brand-600">{order.order_number}</span></div>
+          <div className="flex justify-between text-sm"><span className="text-gray-500">Total</span><span className="font-bold">₹{order.total}</span></div>
+          <div className="flex justify-between text-sm"><span className="text-gray-500">Payment</span><span className="font-medium capitalize">{form.payment_method === 'cod' ? 'Cash on Delivery' : form.payment_method.toUpperCase()}</span></div>
+          {selectedDate && <div className="flex justify-between text-sm"><span className="text-gray-500">Delivery</span><span className="font-medium">{new Date(selectedDate + 'T00:00').toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short' })}</span></div>}
+        </div>
+
+        {(form.payment_method === 'upi') && (
+          <div className="mt-4 w-full p-4 bg-amber-50 border border-amber-200 rounded-2xl text-left text-xs text-amber-800">
+            <p className="font-bold mb-1">Payment Required</p>
+            <p>Please make the UPI payment and upload proof from My Orders page to confirm your order.</p>
+          </div>
+        )}
+
+        <div className="mt-5 w-full space-y-2">
+          <Link to="/orders" className="block w-full py-3 bg-brand-500 text-white font-bold rounded-xl text-center hover:bg-brand-600">
+            View My Orders
+          </Link>
+          <Link to="/" className="block w-full py-3 bg-gray-100 text-gray-700 font-semibold rounded-xl text-center hover:bg-gray-200">
+            Continue Shopping
+          </Link>
+        </div>
+      </div>
+    )
+  }
+
+  return (
+    <div className="max-w-lg lg:max-w-6xl mx-auto bg-white min-h-screen">
+      {/* Header */}
+      <div className="sticky top-0 z-40 bg-white border-b border-gray-100 px-4 h-14 flex items-center gap-3">
+        <button onClick={() => step > 0 ? setStep(step - 1) : navigate(-1)} className="p-1.5 rounded-lg hover:bg-gray-100">
+          <ArrowLeft className="w-5 h-5 text-gray-700" />
+        </button>
+        <h1 className="font-bold text-sm text-gray-900">
+          {step === 0 ? `My Cart (${items.reduce((s: number, i: any) => s + i.qty, 0)} items)` : 'Checkout'}
+        </h1>
+      </div>
+
+      {items.length > 0 && <StepBar step={step} />}
+
+      {/* €€€ Empty €€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€ */}
+      {items.length === 0 && (
+        <div className="flex flex-col items-center justify-center py-24 px-4">
+          <ShoppingBag className="w-16 h-16 text-gray-200 mb-4" />
+          <h2 className="font-bold text-lg text-gray-900">Your cart is empty</h2>
+          <p className="text-sm text-gray-500 mt-1">Add some products to get started</p>
+          <Link to="/" className="mt-5 px-6 py-3 bg-brand-500 text-white text-sm font-semibold rounded-xl hover:bg-brand-600">
+            Browse Products
+          </Link>
+        </div>
+      )}
+
+      {/* €€€ STEP 0: CART €€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€ */}
+      {step === 0 && items.length > 0 && (
+        <div className="p-4 pb-44 lg:pb-8">
+          <div className="lg:flex lg:gap-6">
+            {/* Cart Items - Left Column */}
+            <div className="flex-1 space-y-4">
+              {/* Delivery strip */}
+              <div className="flex items-center justify-between p-3 bg-rose-50 rounded-xl border border-rose-100">
+                <div className="flex items-center gap-2">
+                  <Truck className="w-4 h-4 text-brand-500" />
+                  <p className="text-xs text-brand-700 font-medium">
+                    {subtotal >= 500 ? 'Free delivery on this order!' : `Add ₹${(500 - subtotal).toFixed(0)} more for free delivery`}
+                  </p>
+                </div>
+                {items.length > 0 && <button onClick={clearCart} className="text-[10px] text-red-500 font-medium">Clear All</button>}
+              </div>
+
+              {/* Items */}
+              <div className="space-y-3">
+                {items.map((item: any) => (
+                  <div key={item.id} className="flex gap-3 p-3 bg-white rounded-2xl border border-gray-100 shadow-sm">
+                    <img src={item.image || 'https://via.placeholder.com/80x80/f3f4f6/9ca3af?text='} alt={item.name}
+                      className="w-16 h-16 rounded-xl object-cover bg-gray-50 flex-shrink-0" />
+                    <div className="flex-1 min-w-0">
+                      <h3 className="text-sm font-semibold text-brand-600">{item.name}</h3>
+                      <p className="text-[10px] text-gray-400">{item.unit} • ₹{item.price} each</p>
+                      <p className="text-base font-bold text-gray-900 mt-1">₹{(item.price * item.qty).toFixed(2)}</p>
+                    </div>
+                    <div className="flex flex-col items-end justify-between">
+                      <button onClick={() => removeItem(item.id)} className="text-gray-300 hover:text-red-500 p-1">
+                        <Trash2 className="w-4 h-4" />
+                      </button>
+                      <div className="flex items-center bg-rose-50 border border-rose-200 rounded-xl overflow-hidden">
+                        <button onClick={() => updateQty(item.id, item.qty - 1)} className="px-3 py-2 text-brand-600 active:bg-rose-100">
+                          <Minus className="w-3 h-3" />
+                        </button>
+                        <span className="px-2 text-sm font-bold text-gray-900">{item.qty}</span>
+                        <button onClick={() => updateQty(item.id, item.qty + 1)} className="px-3 py-2 text-brand-600 active:bg-rose-100">
+                          <Plus className="w-3 h-3" />
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+
+            {/* Summary Sidebar - Right Column (Desktop) */}
+            <div className="hidden lg:block w-80 flex-shrink-0">
+              <div className="sticky top-20 space-y-4">
+                <div className="bg-white rounded-2xl border border-gray-100 p-5 shadow-sm">
+                  <h3 className="font-bold text-sm text-gray-900 mb-4">Order Summary</h3>
+                  <div className="space-y-2 text-sm">
+                    <div className="flex justify-between text-gray-600">
+                      <span>Subtotal ({items.reduce((s: number, i: any) => s + i.qty, 0)} items)</span>
+                      <span className="font-semibold">₹{subtotal.toFixed(2)}</span>
+                    </div>
+                    {promoDiscount > 0 && (
+                      <div className="flex justify-between text-brand-500">
+                        <span>Promo discount</span>
+                        <span className="font-semibold">-₹{promoDiscount.toFixed(2)}</span>
+                      </div>
+                    )}
+                    {subscriptionDiscount > 0 && (
+                      <div className="flex justify-between text-brand-500">
+                        <span>Member discount</span>
+                        <span className="font-semibold">-₹{subscriptionDiscount.toFixed(2)}</span>
+                      </div>
+                    )}
+                    <div className="flex justify-between text-gray-600">
+                      <span>Delivery</span>
+                      <span className={`font-semibold ${deliveryFee === 0 ? 'text-brand-500' : ''}`}>{deliveryFee === 0 ? 'FREE' : `₹${deliveryFee}`}</span>
+                    </div>
+                    {savings > 0 && (
+                      <div className="flex justify-between text-brand-500">
+                        <span>You save (MRP)</span>
+                        <span className="font-semibold">₹{savings.toFixed(2)}</span>
+                      </div>
+                    )}
+                    <div className="border-t border-gray-100 pt-3 mt-3 flex justify-between">
+                      <span className="font-bold text-gray-900">Total</span>
+                      <span className="text-xl font-bold text-brand-600">₹{total.toFixed(2)}</span>
+                    </div>
+                  </div>
+                  <button onClick={goCheckout}
+                    className="w-full mt-4 flex items-center justify-center gap-2 py-3.5 bg-brand-500 text-white font-bold rounded-xl hover:bg-brand-600 text-sm">
+                    <ShoppingBag className="w-4 h-4" /> Proceed to Checkout
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          {/* Mobile Summary (shown below items) */}
+          <div className="lg:hidden mt-4">
+            <div className="bg-white rounded-2xl border border-gray-100 p-4 shadow-sm">
+              <div className="flex items-center justify-between mb-3">
+                <span className="text-sm font-semibold text-gray-700">{items.reduce((s: number, i: any) => s + i.qty, 0)} items</span>
+                <span className="text-lg font-bold text-brand-600">₹{subtotal.toFixed(2)}</span>
+              </div>
+              {savings > 0 && <p className="text-xs text-brand-500">You save ₹{savings.toFixed(2)} on this order</p>}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* €€€ STEP 1: CHECKOUT €€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€ */}
+      {step === 1 && items.length > 0 && (
+        <div className="p-4 pb-44 lg:pb-8 lg:flex lg:gap-6">
+          {/* Left: Delivery Details & Payment */}
+          <div className="flex-1 space-y-5">
+          {/* Order Summary */}
+          <div className="bg-white rounded-2xl border border-gray-100 shadow-sm overflow-hidden">
+            <div className="px-4 py-3 bg-gray-50 border-b border-gray-100">
+              <h3 className="font-bold text-sm text-gray-900">Order Summary</h3>
+            </div>
+            <div className="divide-y divide-gray-50">
+              {items.map((item: any) => (
+                <div key={item.id} className="flex items-center justify-between px-4 py-2.5">
+                  <span className="text-sm text-gray-700">{item.name} ({item.unit}) Ã— {item.qty}</span>
+                  <span className="text-sm font-semibold">₹{(item.price * item.qty).toFixed(2)}</span>
+                </div>
+              ))}
+            </div>
+            <div className="px-4 py-3 bg-rose-50 border-t border-rose-100 flex justify-between">
+              <span className="text-sm font-bold text-gray-900">Subtotal ({items.reduce((s: number, i: any) => s + i.qty, 0)} items)</span>
+              <span className="text-sm font-bold text-brand-600">₹{subtotal.toFixed(2)}</span>
+            </div>
+          </div>
+
+          {/* Subscription Discount Banner */}
+          {subDiscount && (
+            <div className="bg-gradient-to-r from-rose-50 to-amber-50 rounded-2xl border border-rose-200 p-4">
+              <div className="flex items-center gap-2">
+                <span className="text-lg"></span>
+                <div>
+                  <p className="text-sm font-bold text-brand-700">{subDiscount.plan_name} Member</p>
+                  <p className="text-xs text-brand-500">
+                    {subDiscount.discount_percentage}% off applied
+                    {subDiscount.free_delivery ? ' + Free delivery' : ''}
+                    {' '}— saving ₹{subscriptionDiscount.toFixed(0)}
+                  </p>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* Promo Code */}
+          <div className="bg-white rounded-2xl border border-gray-100 shadow-sm p-4">
+            <div className="flex items-center gap-2 mb-2">
+              <Tag className="w-4 h-4 text-brand-500" />
+              <span className="text-sm font-semibold text-gray-900">Have a promo code?</span>
+            </div>
+            {promoResult?.valid ? (
+              <div className="flex items-center justify-between p-3 bg-rose-50 border border-rose-200 rounded-xl">
+                <div>
+                  <p className="text-sm font-bold text-brand-600">{promoInput.toUpperCase()} applied!</p>
+                  <p className="text-xs text-brand-500">{promoResult.message}</p>
+                </div>
+                <button onClick={removePromo} className="text-green-400 hover:text-red-500"><X className="w-4 h-4" /></button>
+              </div>
+            ) : (
+              <>
+                <div className="flex gap-2">
+                  <input value={promoInput} onChange={e => setPromoInput(e.target.value.toUpperCase())}
+                    onKeyDown={e => e.key === 'Enter' && applyPromo()}
+                    placeholder="ENTER PROMO CODE"
+                    className="flex-1 px-3 py-2.5 border border-gray-200 rounded-xl text-sm font-mono uppercase focus:ring-2 focus:ring-brand-500 outline-none" />
+                  <button onClick={applyPromo} disabled={promoLoading || !promoInput.trim()}
+                    className="px-4 py-2.5 bg-brand-500 text-white text-sm font-bold rounded-xl hover:bg-brand-600 disabled:opacity-50">
+                    {promoLoading ? '...' : 'Apply'}
+                  </button>
+                </div>
+                {promoResult?.error && <p className="text-xs text-red-500 mt-1">{promoResult.error}</p>}
+              </>
+            )}
+          </div>
+
+          {/* Payment Method */}
+          <div className="bg-white rounded-2xl border border-gray-100 shadow-sm p-4">
+            <h3 className="text-sm font-bold text-gray-900 mb-3">Payment Method</h3>
+            <div className="space-y-2">
+              {[
+                { value: 'cod', label: 'Cash on Delivery', sub: 'Pay when you receive' },
+                { value: 'upi', label: 'UPI Payment', sub: 'GPay, PhonePe, Paytm' },
+                ...(razorpayKey ? [{ value: 'razorpay', label: 'Card / NetBanking', sub: 'Visa, Mastercard, UPI via Razorpay' }] : []),
+              ].map(opt => (
+                <label key={opt.value} className={`flex items-center gap-3 p-3 rounded-xl border-2 cursor-pointer transition-all ${form.payment_method === opt.value ? 'border-brand-500 bg-rose-50' : 'border-gray-100'}`}>
+                  <input type="radio" name="payment" value={opt.value} checked={form.payment_method === opt.value} onChange={() => f('payment_method', opt.value)} className="text-brand-500" />
+                  <div>
+                    <p className="text-sm font-semibold text-gray-900">{opt.label}</p>
+                    <p className="text-[10px] text-gray-500">{opt.sub}</p>
+                  </div>
+                </label>
+              ))}
+            </div>
+          </div>
+
+          {/* Delivery Details */}
+          <div className="bg-white rounded-2xl border border-gray-100 shadow-sm p-4 space-y-3">
+            <h3 className="text-sm font-bold text-gray-900">Delivery Details</h3>
+
+            {/* Delivery Date */}
+            <div>
+              <label className="block text-xs font-semibold text-gray-700 mb-2">
+                Delivery Date {selectedDate && <span className="text-brand-500 font-normal">— {new Date(selectedDate + 'T00:00').toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short' })}</span>}
+              </label>
+              {(!deliveryInfo || !deliveryInfo.dates?.length) ? (
+                <div className="p-3 bg-amber-50 border border-amber-200 rounded-xl text-xs text-amber-700">
+                  Loading delivery dates...
+                </div>
+              ) : (
+                <div className="flex gap-2 overflow-x-auto no-scrollbar pb-1">
+                  {deliveryInfo.dates.map((d: any, i: number) => (
+                    <button key={i} type="button"
+                      disabled={!d.available}
+                      onClick={() => d.available && setSelectedDate(d.date)}
+                      className={`flex-shrink-0 flex flex-col items-center px-3 py-2.5 rounded-xl transition-all min-w-[52px]
+                        ${!d.available
+                          ? 'bg-gray-50 text-gray-300 cursor-not-allowed opacity-40'
+                          : selectedDate === d.date
+                            ? 'bg-brand-500 text-white shadow-md ring-2 ring-green-400'
+                            : 'bg-gray-50 text-gray-600 hover:bg-rose-50 hover:text-brand-600 border border-gray-200 hover:border-rose-300'
+                        }`}>
+                      <span className="text-[9px] font-medium">{d.isToday ? 'Today' : d.isTomorrow ? 'Tmrw' : d.dayName}</span>
+                      <span className="text-lg font-bold">{d.dateNum}</span>
+                      <span className={`text-[8px] font-medium ${d.available ? (selectedDate === d.date ? 'text-rose-200' : 'text-brand-500') : 'text-gray-300'}`}>
+                        {d.available ? 'Delivery' : d.isHoliday ? 'Holiday' : 'Closed'}
+                      </span>
+                    </button>
+                  ))}
+                </div>
+              )}
+              {errors.date && !selectedDate && <p className="text-xs text-red-500 mt-1"> {errors.date}</p>}
+            </div>
+
+            <div>
+              <label className="block text-xs font-semibold text-gray-700 mb-1">Customer name*</label>
+              <input value={form.name} onChange={e => f('name', e.target.value)}
+                className={`w-full px-3 py-2.5 border rounded-xl text-sm outline-none focus:ring-2 focus:ring-brand-500 ${errors.name ? 'border-red-300' : 'border-gray-200'}`} />
+              {errors.name && <p className="text-xs text-red-500 mt-0.5">{errors.name}</p>}
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-gray-700 mb-1">Customer phone*</label>
+              <input value={form.phone} onChange={e => f('phone', e.target.value)} type="tel"
+                className={`w-full px-3 py-2.5 border rounded-xl text-sm outline-none focus:ring-2 focus:ring-brand-500 ${errors.phone ? 'border-red-300' : 'border-gray-200'}`} />
+              {errors.phone && <p className="text-xs text-red-500 mt-0.5">{errors.phone}</p>}
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-gray-700 mb-1">Customer email</label>
+              <input value={form.email} onChange={e => f('email', e.target.value)} type="email"
+                className="w-full px-3 py-2.5 border border-gray-200 rounded-xl text-sm outline-none focus:ring-2 focus:ring-brand-500" />
+            </div>
+            <div>
+              <div className="flex items-center justify-between mb-1">
+                <label className="block text-xs font-semibold text-gray-700">Shipping address*</label>
+                <button
+                  type="button"
+                  onClick={detectAddressGps}
+                  disabled={locatingAddr}
+                  className="inline-flex items-center gap-1 text-xs font-bold text-brand-600 hover:text-brand-700 disabled:opacity-50"
+                >
+                  <Locate className="w-3.5 h-3.5" />
+                  {locatingAddr ? 'Detecting GPS...' : 'Use Current GPS Location'}
+                </button>
+              </div>
+              {rangeStatus && (
+                <div className={`mb-2 px-3 py-2 rounded-xl border text-xs flex items-center justify-between gap-2 ${
+                  rangeStatus.in_range === false
+                    ? 'bg-amber-50 border-amber-200 text-amber-900'
+                    : 'bg-emerald-50 border-emerald-200 text-emerald-800'
+                }`}>
+                  <span className="flex items-center gap-1.5 font-medium">
+                    {rangeStatus.in_range === false ? <AlertTriangle className="w-3.5 h-3.5 text-amber-600 flex-shrink-0" /> : <CheckCircle className="w-3.5 h-3.5 text-emerald-600 flex-shrink-0" />}
+                    {rangeStatus.message || `${rangeStatus.name} — within delivery zone`}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => window.dispatchEvent(new Event('vfm:open-location-modal'))}
+                    className="underline font-bold flex-shrink-0"
+                  >
+                    Change
+                  </button>
+                </div>
+              )}
+              <textarea value={form.address} onChange={e => f('address', e.target.value)} rows={3}
+                className={`w-full px-3 py-2.5 border rounded-xl text-sm outline-none focus:ring-2 focus:ring-brand-500 resize-none ${errors.address ? 'border-red-300' : 'border-gray-200'}`} />
+              {errors.address && <p className="text-xs text-red-500 mt-0.5">{errors.address}</p>}
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-gray-700 mb-1">Add a note for your order (optional)</label>
+              <input value={form.notes} onChange={e => f('notes', e.target.value)} placeholder="Special instructions..."
+                className="w-full px-3 py-2.5 border border-gray-200 rounded-xl text-sm outline-none focus:ring-2 focus:ring-brand-500" />
+            </div>
+          </div>
+          </div>
+
+          {/* Right: Order Total Sidebar (Desktop) */}
+          <div className="hidden lg:block w-80 flex-shrink-0">
+            <div className="sticky top-20 space-y-4">
+              <div className="bg-white rounded-2xl border border-gray-100 p-5 shadow-sm">
+                <h3 className="font-bold text-sm text-gray-900 mb-4">Price Details</h3>
+                <div className="space-y-2 text-sm">
+                  <div className="flex justify-between text-gray-600">
+                    <span>Subtotal</span><span>₹{subtotal.toFixed(2)}</span>
+                  </div>
+                  {promoDiscount > 0 && (
+                    <div className="flex justify-between text-brand-500">
+                      <span>Promo discount</span><span>-₹{promoDiscount.toFixed(2)}</span>
+                    </div>
+                  )}
+                  {subscriptionDiscount > 0 && (
+                    <div className="flex justify-between text-brand-500">
+                      <span>{subDiscount.plan_name} ({subDiscount.discount_percentage}%)</span><span>-₹{subscriptionDiscount.toFixed(2)}</span>
+                    </div>
+                  )}
+                  <div className="flex justify-between text-gray-600">
+                    <span>Delivery</span>
+                    <span className={deliveryFee === 0 ? 'text-brand-500 font-medium' : ''}>{deliveryFee === 0 ? 'FREE' : `₹${deliveryFee}`}</span>
+                  </div>
+                  <div className="border-t border-gray-100 pt-3 mt-3 flex justify-between">
+                    <span className="font-bold text-gray-900">Total</span>
+                    <span className="text-xl font-bold text-brand-600">₹{total.toFixed(2)}</span>
+                  </div>
+                </div>
+                <button onClick={handlePlaceOrder} disabled={placing}
+                  className="w-full mt-4 flex items-center justify-center gap-2 py-3.5 bg-brand-500 text-white font-bold rounded-xl hover:bg-brand-600 text-sm disabled:opacity-50">
+                  <ShoppingBag className="w-4 h-4" />
+                  {placing ? 'Placing Order...' : 'Place Order'}
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {items.length > 0 && step < 2 && (
+        <div className={`fixed bottom-16 lg:bottom-0 left-0 right-0 z-50 bg-white border-t border-gray-200 px-4 py-3 max-w-lg lg:max-w-6xl mx-auto shadow-lg ${step === 0 ? 'lg:hidden' : ''}`}>
+          {step === 0 && (
+            <button onClick={goCheckout}
+              className="w-full flex items-center justify-center gap-2 py-4 bg-brand-500 text-white font-bold rounded-2xl hover:bg-brand-600 text-base">
+              <ShoppingBag className="w-5 h-5" /> Proceed to Checkout
+            </button>
+          )}
+          {step === 1 && (
+            <div>
+              <div className="flex justify-between text-xs text-gray-500 mb-2 px-1">
+                <span>Subtotal</span><span>₹{subtotal.toFixed(2)}</span>
+              </div>
+              {promoDiscount > 0 && (
+                <div className="flex justify-between text-xs text-brand-500 mb-1 px-1">
+                  <span>Promo discount</span><span>-₹{promoDiscount.toFixed(2)}</span>
+                </div>
+              )}
+              {subscriptionDiscount > 0 && (
+                <div className="flex justify-between text-xs text-brand-500 mb-1 px-1">
+                  <span>{subDiscount.plan_name} ({subDiscount.discount_percentage}% off)</span><span>-₹{subscriptionDiscount.toFixed(2)}</span>
+                </div>
+              )}
+              <div className="flex justify-between text-xs text-gray-500 mb-2 px-1">
+                <span>Delivery</span><span className={deliveryFee === 0 ? 'text-brand-500' : ''}>{deliveryFee === 0 ? 'FREE' : `₹${deliveryFee}`}</span>
+              </div>
+              <button onClick={handlePlaceOrder} disabled={placing}
+                className="w-full flex items-center justify-center gap-2 py-4 bg-brand-500 text-white font-bold rounded-2xl hover:bg-brand-600 text-base disabled:opacity-50">
+                <ShoppingBag className="w-5 h-5" />
+                {placing ? 'Placing Order...' : `Place Order — ₹${total.toFixed(2)}`}
+              </button>
+            </div>
+          )}
+        </div>
+      )}
+    </div>
+  )
+}

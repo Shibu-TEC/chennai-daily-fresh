@@ -1,0 +1,1332 @@
+import { useState, useEffect, useRef, useCallback } from 'react'
+import { Search, Plus, Minus, Trash2, ShoppingCart, X, ChevronRight, CheckCircle, Printer, PauseCircle, RotateCcw, BarChart2, ArrowLeft, MoreVertical, Wifi, WifiOff, RefreshCw, CloudOff, FileText, Banknote } from 'lucide-react'
+import { useAuth } from '../../context/AuthContext'
+
+const LS_PRODUCTS = 'vfm_pos_products_cache'
+const LS_CATEGORIES = 'vfm_pos_categories_cache'
+const LS_CART = 'vfm_pos_active_cart'
+const LS_PARKED = 'vfm_pos_parked_bills'
+const LS_OFFLINE_QUEUE = 'vfm_pos_offline_queue'
+
+function readLS<T>(key: string, fallback: T): T {
+  try {
+    const raw = localStorage.getItem(key)
+    return raw ? JSON.parse(raw) : fallback
+  } catch { return fallback }
+}
+
+function writeLS(key: string, val: any) {
+  try { localStorage.setItem(key, JSON.stringify(val)) } catch {}
+}
+
+function calcCart(items: any[]) {
+  const subtotal = items.reduce((s, i) => s + Number(i.unit_price) * Number(i.quantity), 0)
+  return { items, subtotal: subtotal.toFixed(2), total: subtotal.toFixed(2) }
+}
+
+const req = async (m: any, p: any, b?: any) => {
+  const r = await fetch('/api' + p, {
+    method: m, credentials: 'include',
+    headers: { 'Content-Type': 'application/json' },
+    body: b ? JSON.stringify(b) : undefined
+  })
+  if (!r.ok) {
+    const err = await r.json().catch(() => ({}))
+    throw new Error(err.error || `HTTP ${r.status}`)
+  }
+  return r.json()
+}
+
+function parseQty(raw: string, baseUnit = 'kg'): number {
+  const text = raw.trim().toLowerCase()
+  const match = text.match(/^(\d+\.?\d*)\s*(g|gm|gram|kg|kilogram|pc|pcs|piece|pack|bunch|l|ml|litre)?$/)
+  if (!match) return parseFloat(text) || 1
+  const value = parseFloat(match[1])
+  const unit = match[2] || baseUnit.toLowerCase()
+  if (['kg', 'kilogram'].includes(baseUnit.toLowerCase())) {
+    if (['g', 'gm', 'gram'].includes(unit)) return Math.round((value / 1000) * 1000) / 1000
+  }
+  if (baseUnit.toLowerCase() === 'l') {
+    if (unit === 'ml') return Math.round((value / 1000) * 1000) / 1000
+  }
+  return value
+}
+
+function formatQty(qty: number, unit: string): string {
+  if (unit === 'kg') return qty < 1 ? `${(qty * 1000).toFixed(0)}g` : `${qty}kg`
+  if (unit === 'l') return qty < 1 ? `${(qty * 1000).toFixed(0)}ml` : `${qty}L`
+  if (unit === 'g' || unit === 'pack') return `${qty} ${qty === 1 ? 'pack' : 'packs'}`
+  if (unit === 'pcs' || unit === 'pc') return `${qty} ${qty === 1 ? 'pc' : 'pcs'}`
+  return `${qty} ${unit}`
+}
+
+function printBill(bill: any, items: any[], customer: string, phone: string, payMethod: string, discount: number) {
+  const total = parseFloat(bill.total || 0)
+  const w = window.open('', '_blank', 'width=400,height=600')
+  if (!w) return
+  w.document.write(`<!DOCTYPE html><html><head><title>Bill #${bill.bill_number}</title>
+  <style>*{margin:0;padding:0;box-sizing:border-box}body{font-family:'Courier New',monospace;font-size:12px;width:300px;margin:auto;padding:10px}.center{text-align:center}.bold{font-weight:bold}.line{border-top:1px dashed #000;margin:6px 0}.row{display:flex;justify-content:space-between;margin:2px 0}.total{font-size:16px;font-weight:bold}@media print{body{width:100%;padding:0}}</style>
+  </head><body>
+  <div class="center bold" style="font-size:16px">CHENNAI DAILY FRESH</div>
+  <div class="center" style="font-size:10px">Hygienic • Fresh • Premium Quality</div>
+  <div class="center" style="font-size:9px">Fresh Vegetables · Leafy Greens · Seasonal Fruits · Cut & Ready</div>
+  ${bill.offline ? `<div class="center" style="font-size:9px;margin-top:2px">[OFFLINE BILL — PENDING SYNC]</div>` : ''}
+  <div class="line"></div>
+  <div class="row"><span>Bill #</span><span class="bold">${bill.bill_number}</span></div>
+  <div class="row"><span>Date</span><span>${new Date().toLocaleDateString('en-IN')} ${new Date().toLocaleTimeString('en-IN',{hour:'2-digit',minute:'2-digit'})}</span></div>
+  <div class="row"><span>Customer</span><span>${customer || 'Walk-in'}</span></div>
+  ${phone ? `<div class="row"><span>Phone</span><span>${phone}</span></div>` : ''}
+  <div class="row"><span>Payment</span><span>${payMethod.toUpperCase()}</span></div>
+  <div class="line"></div>
+  ${items.map(i => `<div class="row"><span>${i.product_name}<br><small>${formatQty(i.quantity, i.unit)} × ₹${i.unit_price}</small></span><span class="bold">₹${(i.unit_price * i.quantity).toFixed(2)}</span></div>`).join('')}
+  <div class="line"></div>
+  <div class="row"><span>Subtotal</span><span>₹${bill.subtotal}</span></div>
+  ${discount > 0 ? `<div class="row"><span>Discount</span><span>-₹${discount.toFixed(2)}</span></div>` : ''}
+  <div class="line"></div>
+  <div class="row total"><span>TOTAL</span><span>₹${total.toFixed(2)}</span></div>
+  <div class="line"></div>
+  <div class="center" style="margin-top:8px;font-size:10px">Thank you! Fresh Cuts, Always!</div>
+  </body></html>`)
+  w.document.close()
+  setTimeout(() => { w.print() }, 300)
+}
+
+// ── Weight Quick-Input Modal ──────────────────────────────────────────────────
+function WeightModal({ product, onAdd, onClose }: { product: any; onAdd: (qty: number) => void; onClose: () => void }) {
+  const [input, setInput] = useState('')
+  const inputRef = useRef<any>(null)
+  useEffect(() => { setTimeout(() => inputRef.current?.focus(), 100) }, [])
+
+  const presets = product.unit === 'kg'
+    ? ['100g','200g','250g','500g','750g','1kg','1.5kg','2kg']
+    : product.unit === 'l'
+    ? ['100g','200g','250g','500g','1l']
+    : ['1','2','3','4','5','6','10','12']
+
+  const price = parseFloat(product.unit_price || 0)
+  const inputQty = input ? parseQty(input, product.unit) : 0
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm p-4" onClick={onClose}>
+      <div className="bg-white w-full max-w-md rounded-3xl shadow-2xl overflow-hidden max-h-[85dvh] flex flex-col" onClick={e => e.stopPropagation()}>
+        <div className="flex items-center justify-between px-5 py-4 bg-navy-900 text-white flex-shrink-0">
+          <div>
+            <h3 className="font-bold text-base">{product.name}</h3>
+            <p className="text-sm text-amber-300 font-semibold">₹{product.unit_price} / {product.unit}</p>
+          </div>
+          <button onClick={onClose} aria-label="Close" className="p-2 rounded-xl bg-white/15 hover:bg-white/25"><X className="w-5 h-5" /></button>
+        </div>
+        <div className="p-5 space-y-4 overflow-y-auto">
+          <div>
+            <p className="text-xs font-bold text-gray-400 uppercase mb-2">Quick Select</p>
+            <div className="grid grid-cols-4 gap-2">
+              {presets.map(p => {
+                const qty = parseQty(p, product.unit)
+                return (
+                  <button key={p} onClick={() => onAdd(qty)}
+                    className="flex flex-col items-center py-3 bg-rose-50 hover:bg-rose-100 active:bg-rose-200 border-2 border-rose-200 hover:border-brand-400 rounded-2xl transition-all active:scale-95">
+                    <span className="text-sm font-extrabold text-brand-600">{p}</span>
+                    <span className="text-[10px] text-gray-500 mt-0.5">₹{(price * qty).toFixed(0)}</span>
+                  </button>
+                )
+              })}
+            </div>
+          </div>
+          <div>
+            <p className="text-xs font-bold text-gray-400 uppercase mb-2">Custom Amount</p>
+            <div className="flex gap-2">
+              <div className="flex-1 relative">
+                <input ref={inputRef} value={input} onChange={e => setInput(e.target.value)}
+                  onKeyDown={e => { if (e.key === 'Enter' && input.trim()) { const q = parseQty(input, product.unit); if (q > 0) onAdd(q) }}}
+                  placeholder={product.unit === 'kg' ? '250g or 0.25' : product.unit === 'l' ? '500g or 0.5' : 'quantity'}
+                  className="w-full px-4 py-3 border-2 border-gray-200 rounded-xl text-base focus:border-brand-500 outline-none" />
+                {inputQty > 0 && (
+                  <span className="absolute right-3 top-1/2 -translate-y-1/2 text-xs font-bold text-brand-500">₹{(price * inputQty).toFixed(0)}</span>
+                )}
+              </div>
+              <button onClick={() => { const q = parseQty(input, product.unit); if (q > 0) onAdd(q) }}
+                disabled={!input.trim()}
+                className="px-5 py-3 bg-brand-500 text-white font-bold rounded-xl hover:bg-brand-600 disabled:opacity-40 text-sm active:scale-95">
+                Add
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  )
+}
+
+// ── Main POS Component ────────────────────────────────────────────────────────
+export default function AdminPOS() {
+  const { user } = useAuth()
+  const [customerPhone, setCustomerPhone] = useState('')
+  const [customerName, setCustomerName] = useState('')
+  const [customerFound, setCustomerFound] = useState<any>(null)
+  const [step, setStep] = useState<'customer' | 'billing'>('customer')
+  const [categories, setCategories] = useState<any[]>(() => readLS(LS_CATEGORIES, []))
+  const [allProducts, setAllProducts] = useState<any[]>(() => readLS(LS_PRODUCTS, []))
+  const [products, setProducts] = useState<any[]>(() => readLS(LS_PRODUCTS, []))
+  const [activeCat, setActiveCat] = useState('all')
+  const [search, setSearch] = useState('')
+  const [cart, setCart] = useState<any>(() => calcCart(readLS(LS_CART, [])))
+  const [loading, setLoading] = useState(false)
+  const [isOnline, setIsOnline] = useState<boolean>(typeof navigator !== 'undefined' ? navigator.onLine : true)
+  const [offlineQueue, setOfflineQueue] = useState<any[]>(() => readLS(LS_OFFLINE_QUEUE, []))
+  const [syncing, setSyncing] = useState(false)
+  const [syncNotice, setSyncNotice] = useState('')
+  const [mobileView, setMobileView] = useState<'products' | 'cart'>('products')
+  const [weightProduct, setWeightProduct] = useState<any>(null)
+  const [parkedBills, setParkedBills] = useState<any[]>(() => readLS(LS_PARKED, []))
+  const [showParked, setShowParked] = useState(false)
+  const [showDaySummary, setShowDaySummary] = useState(false)
+  const [daySummary, setDaySummary] = useState<any>(null)
+  const [returnBillId, setReturnBillId] = useState('')
+  const [showReturnModal, setShowReturnModal] = useState(false)
+  const [showActionsMenu, setShowActionsMenu] = useState(false)
+  const [checkoutOpen, setCheckoutOpen] = useState(false)
+  const [payMethod, setPayMethod] = useState('cash')
+  const [discount, setDiscount] = useState('')
+  const [cashGiven, setCashGiven] = useState('')
+  const [processing, setProcessing] = useState(false)
+  const [completedBill, setCompletedBill] = useState<any>(null)
+  const [lastDiscount, setLastDiscount] = useState(0)
+  const [lastPayMethod, setLastPayMethod] = useState('cash')
+  const [showCodesModal, setShowCodesModal] = useState(false)
+  const searchInputRef = useRef<HTMLInputElement | null>(null)
+  const barcodeRef = useRef<any>(null)
+  const barcodeInput = useRef('')
+  const barcodeTimer = useRef<any>(null)
+
+  // Persist active cart locally so reload/offline never loses a bill in progress
+  useEffect(() => { writeLS(LS_CART, cart.items || []) }, [cart])
+
+  // Sync queued offline bills whenever connection returns
+  const syncOfflineBills = useCallback(async () => {
+    const queue = readLS<any[]>(LS_OFFLINE_QUEUE, [])
+    if (!queue.length || !navigator.onLine) return
+    setSyncing(true)
+    try {
+      const r = await req('POST', '/pos/sync-offline', { bills: queue })
+      if (r.success && Array.isArray(r.synced)) {
+        const remaining = queue.filter(b => !r.synced.includes(b.bill_number))
+        writeLS(LS_OFFLINE_QUEUE, remaining)
+        setOfflineQueue(remaining)
+        setSyncNotice(`Synced ${r.synced.length} offline bill${r.synced.length === 1 ? '' : 's'} ✓`)
+        setTimeout(() => setSyncNotice(''), 4000)
+      }
+    } catch (e: any) {
+      // Server unreachable: the queue stays in localStorage and is retried
+      if (/authenticated|token/i.test(e?.message || '')) setSyncNotice('Log in again to sync offline bills')
+    } finally {
+      setSyncing(false)
+    }
+  }, [])
+
+  useEffect(() => {
+    const onOnline = () => { setIsOnline(true); syncOfflineBills() }
+    const onOffline = () => setIsOnline(false)
+    window.addEventListener('online', onOnline)
+    window.addEventListener('offline', onOffline)
+    const interval = setInterval(() => {
+      if (navigator.onLine && readLS<any[]>(LS_OFFLINE_QUEUE, []).length > 0) {
+        syncOfflineBills()
+      }
+    }, 15000)
+    return () => {
+      window.removeEventListener('online', onOnline)
+      window.removeEventListener('offline', onOffline)
+      clearInterval(interval)
+    }
+  }, [syncOfflineBills])
+
+  // Retry queued offline bills every 30s (the online event does not fire when only the server comes back)
+  useEffect(() => {
+    const t = setInterval(() => { syncOfflineBills() }, 30000)
+    return () => clearInterval(t)
+  }, [syncOfflineBills])
+
+  // Load categories & full catalog (and cache locally for offline billing)
+  useEffect(() => {
+    if (step === 'billing') {
+      setLoading(true)
+      req('GET', '/categories')
+        .then((r: any) => {
+          const list = r.results || []
+          setCategories(list)
+          writeLS(LS_CATEGORIES, list)
+        })
+        .catch(() => setCategories(readLS(LS_CATEGORIES, [])))
+
+      req('GET', '/pos/products?page_size=500')
+        .then((r: any) => {
+          const list = r.results || []
+          setAllProducts(list)
+          setProducts(list)
+          writeLS(LS_PRODUCTS, list)
+          setIsOnline(true)
+        })
+        .catch(() => {
+          const cached = readLS<any[]>(LS_PRODUCTS, [])
+          setAllProducts(cached)
+          setProducts(cached)
+          setIsOnline(false)
+        })
+        .finally(() => setLoading(false))
+
+      syncOfflineBills()
+      setTimeout(() => barcodeRef.current?.focus(), 300)
+    }
+  }, [step, syncOfflineBills])
+
+  // Instant local filtering (works 100% offline & online with zero lag)
+  useEffect(() => {
+    if (step !== 'billing') return
+    let filtered = allProducts
+    if (activeCat !== 'all') {
+      filtered = filtered.filter((p: any) => String(p.category_id) === String(activeCat))
+    }
+    if (search.trim()) {
+      const q = search.trim().toLowerCase()
+      filtered = filtered.filter((p: any) =>
+        (p.name || '').toLowerCase().includes(q) ||
+        (p.name_tamil || '').toLowerCase().includes(q) ||
+        (p.pos_number || '').toLowerCase().includes(q) ||
+        String(p.id) === q
+      )
+    }
+    setProducts(filtered)
+  }, [step, allProducts, activeCat, search])
+
+  const handleBarcodeKey = (e: any) => {
+    if (e.key === 'Enter' && barcodeInput.current.trim()) {
+      const code = barcodeInput.current.trim().toLowerCase()
+      const found = allProducts.find((p: any) => (p.pos_number || '').toLowerCase() === code)
+      if (found) addToCart(found.id, 1, found)
+      barcodeInput.current = ''
+    } else if (e.key.length === 1) {
+      barcodeInput.current += e.key
+      clearTimeout(barcodeTimer.current)
+      barcodeTimer.current = setTimeout(() => { barcodeInput.current = '' }, 100)
+    }
+  }
+
+  const handleAddProduct = (p: any) => {
+    if (['kg', 'l'].includes(p.unit)) setWeightProduct(p)
+    else addToCart(p.id, 1, p)
+  }
+
+  const addToCart = (productId: number, qty: number, productObj?: any) => {
+    const product = productObj || allProducts.find((p: any) => p.id === productId)
+    if (!product) return
+    setCart((prev: any) => {
+      const items = [...(prev.items || [])]
+      const idx = items.findIndex((i: any) => i.product_id === productId)
+      if (idx >= 0) {
+        items[idx] = {
+          ...items[idx],
+          quantity: weightProduct ? qty : Number(items[idx].quantity) + Number(qty),
+        }
+      } else {
+        items.push({
+          product_id: product.id,
+          product_name: product.name,
+          unit_price: Number(product.unit_price),
+          unit: product.unit || 'kg',
+          pos_number: product.pos_number,
+          quantity: Number(qty),
+        })
+      }
+      return calcCart(items)
+    })
+    setWeightProduct(null)
+    setTimeout(() => searchInputRef.current?.focus(), 60)
+  }
+
+  const updateCartQty = (productId: number, qty: number) => {
+    setCart((prev: any) => {
+      const items = qty <= 0
+        ? prev.items.filter((i: any) => i.product_id !== productId)
+        : prev.items.map((i: any) => i.product_id === productId ? { ...i, quantity: qty } : i)
+      return calcCart(items)
+    })
+  }
+
+  const removeFromCart = (productId: number) => {
+    setCart((prev: any) => calcCart(prev.items.filter((i: any) => i.product_id !== productId)))
+  }
+
+  const clearCartItems = () => {
+    setCart(calcCart([]))
+  }
+
+  const parkBill = () => {
+    if (!cart.items.length) return
+    const label = customerName || customerPhone || `Bill ${new Date().toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' })}`
+    const next = [
+      { id: Date.now(), label, items: [...cart.items], subtotal: cart.subtotal, parked_at: new Date().toISOString() },
+      ...readLS<any[]>(LS_PARKED, []),
+    ]
+    writeLS(LS_PARKED, next)
+    setParkedBills(next)
+    setCart(calcCart([]))
+    setShowActionsMenu(false)
+  }
+
+  const loadParked = () => { setParkedBills(readLS(LS_PARKED, [])) }
+  const recallBill = (id: number) => {
+    const list = readLS<any[]>(LS_PARKED, [])
+    const target = list.find((b: any) => b.id === id)
+    if (target) {
+      setCart(calcCart(target.items || []))
+      const remaining = list.filter((b: any) => b.id !== id)
+      writeLS(LS_PARKED, remaining)
+      setParkedBills(remaining)
+      setShowParked(false)
+    }
+  }
+  const deleteParked = (id: number) => {
+    const remaining = readLS<any[]>(LS_PARKED, []).filter((b: any) => b.id !== id)
+    writeLS(LS_PARKED, remaining)
+    setParkedBills(remaining)
+  }
+
+  const loadDaySummary = async () => {
+    try {
+      const r = await req('GET', '/pos/day-summary')
+      setDaySummary(r)
+    } catch {
+      const queued = readLS<any[]>(LS_OFFLINE_QUEUE, [])
+      const total = queued.reduce((s, b) => s + Number(b.total || 0), 0)
+      setDaySummary({ total_bills: queued.length, total_revenue: total.toFixed(2), offline_only: true })
+    }
+    setShowDaySummary(true); setShowActionsMenu(false)
+  }
+
+  const returnBill = async () => {
+    if (!returnBillId.trim()) return
+    try {
+      const bills = await req('GET', `/billing/bills?search=${returnBillId.trim()}`)
+      const bill = bills.results?.[0]
+      if (!bill) { alert('Bill not found'); return }
+      const r = await req('POST', `/pos/bills/${bill.id}/return`)
+      if (r.ok) { alert('✅ Bill returned. Stock restored.'); setShowReturnModal(false); setReturnBillId('') }
+      else alert(r.error || 'Return failed')
+    } catch {
+      alert('Return requires an online connection to the server.')
+    }
+  }
+
+  useEffect(() => {
+    if (step !== 'billing') return
+    const handler = (e: KeyboardEvent) => {
+      if (e.key === 'F1') { e.preventDefault(); setShowCodesModal(v => !v) }
+      if (e.key === 'F2') { e.preventDefault(); searchInputRef.current?.focus(); searchInputRef.current?.select() }
+      if (e.key === 'F4' || (e.ctrlKey && e.key === 'Enter')) { e.preventDefault(); if (cart.items.length > 0) setCheckoutOpen(true) }
+      if (e.key === 'F6') { e.preventDefault(); parkBill() }
+      if (e.key === 'F7') { e.preventDefault(); loadParked(); setShowParked(true) }
+      if (e.key === 'F8') { e.preventDefault(); loadDaySummary() }
+      if (e.key === 'Escape') {
+        e.preventDefault()
+        setCheckoutOpen(false)
+        setShowParked(false)
+        setShowDaySummary(false)
+        setShowReturnModal(false)
+        setShowCodesModal(false)
+        setWeightProduct(null)
+        setShowActionsMenu(false)
+        setCompletedBill(null)
+        setSearch('')
+        setTimeout(() => searchInputRef.current?.focus(), 40)
+      }
+    }
+    window.addEventListener('keydown', handler)
+    return () => window.removeEventListener('keydown', handler)
+  }, [step, cart])
+
+  // Audits category keys and product POS codes on the server and shows the result
+  const checkCodes = async () => {
+    try {
+      const r: any = await req('GET', '/pos/codes/check')
+      const lines: string[] = [`Categories: ${r.categories_total}   Products: ${r.products_total}`, '']
+      if (r.ok) {
+        lines.push('All categories have a key and every product has a valid code.')
+      } else {
+        lines.push('Problems found:')
+        for (const [name, list] of Object.entries(r.problems as Record<string, string[]>)) {
+          if (!list.length) continue
+          const shown = list.slice(0, 10).join(', ')
+          lines.push(`- ${name.replace(/_/g, ' ')} (${list.length}): ${shown}${list.length > 10 ? ' ...' : ''}`)
+        }
+      }
+      alert(lines.join('\n'))
+    } catch (e: any) {
+      alert('Could not check codes: ' + (e?.message || e))
+    }
+  }
+
+  const downloadCodesExcel = () => {
+    const sorted = [...allProducts].sort((a: any, b: any) =>
+      String(a.pos_number || a.id).localeCompare(String(b.pos_number || b.id))
+    )
+    const esc = (v: any) => `"${String(v ?? '').replace(/"/g, '""')}"`
+    const header = ['Category', 'Category Key', 'POS Code', 'Product Name', 'Tamil Name', 'Unit', 'Price (INR)', 'Stock'].map(esc).join(',')
+    const rows = sorted.map((p: any) => [
+      p.category_name || 'Produce',
+      p.category_key || '',
+      p.pos_number || p.id,
+      p.name,
+      p.name_tamil || '',
+      p.unit === 'g' ? 'pack' : p.unit === 'pcs' ? 'pc' : p.unit,
+      p.unit_price,
+      p.stock_units ?? p.stock_kg ?? 0,
+    ].map(esc).join(','))
+    const csv = '\uFEFF' + [header, ...rows].join('\r\n')
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' })
+    const url = URL.createObjectURL(blob)
+    const a = document.createElement('a')
+    a.href = url
+    a.download = `chennai_daily_fresh_pos_codes_${new Date().toISOString().split('T')[0]}.csv`
+    a.click()
+    URL.revokeObjectURL(url)
+  }
+
+  const doCheckout = async () => {
+    if (!cart.items.length) return
+    setProcessing(true)
+    const disc = parseFloat(discount) || 0
+    const billNumber = `${navigator.onLine ? 'CDF-POS' : 'CDF-OFF'}-${Date.now()}`
+    const payload = {
+      bill_number: billNumber,
+      customer_name: customerName,
+      customer_phone: customerPhone,
+      payment_method: payMethod,
+      discount: disc,
+      items: [...cart.items],
+    }
+
+    try {
+      if (!navigator.onLine) throw new Error('offline')
+      const r: any = await Promise.race([
+        req('POST', '/pos/checkout', payload),
+        new Promise((_, reject) => setTimeout(() => reject(new Error('Server did not respond')), 8000)),
+      ])
+      if (r.success) {
+        setCompletedBill({ bill: r.bill, items: [...cart.items] })
+        setLastDiscount(disc); setLastPayMethod(payMethod)
+        setCart(calcCart([]))
+        setCheckoutOpen(false); setDiscount(''); setCashGiven('')
+        setMobileView('products')
+        setIsOnline(true)
+      } else {
+        throw new Error(r.error || 'Checkout failed')
+      }
+    } catch {
+      // Offline-First Fallback: Save bill locally & auto-sync when online
+      const sub = cart.items.reduce((s: number, i: any) => s + Number(i.unit_price) * Number(i.quantity), 0)
+      const tot = Math.max(sub - disc, 0).toFixed(2)
+      const offlineBill = {
+        ...payload,
+        bill_number: `CDF-OFF-${Date.now()}`,
+        subtotal: sub.toFixed(2),
+        total: tot,
+        offline: true,
+        created_at: new Date().toISOString(),
+      }
+      const nextQueue = [...readLS<any[]>(LS_OFFLINE_QUEUE, []), offlineBill]
+      writeLS(LS_OFFLINE_QUEUE, nextQueue)
+      setOfflineQueue(nextQueue)
+      setCompletedBill({ bill: offlineBill, items: [...cart.items] })
+      setLastDiscount(disc); setLastPayMethod(payMethod)
+      setCart(calcCart([]))
+      setCheckoutOpen(false); setDiscount(''); setCashGiven('')
+      setMobileView('products')
+      setIsOnline(false)
+      setSyncNotice('Saved offline — will auto-sync when back online')
+      setTimeout(() => setSyncNotice(''), 5000)
+    }
+    setProcessing(false)
+  }
+
+  const searchCustomer = async () => {
+    if (!customerPhone.trim()) return
+    const r = await req('GET', `/accounts/customers/search?phone=${encodeURIComponent(customerPhone)}`)
+    if (r.found && r.customer) { setCustomerName(r.customer.name || ''); setCustomerFound(true) }
+    else setCustomerFound(false)
+  }
+
+  const subtotal = parseFloat(cart.subtotal || '0')
+  const discountAmt = parseFloat(discount) || 0
+  const finalTotal = Math.max(subtotal - discountAmt, 0)
+  const change = cashGiven ? Math.max(parseFloat(cashGiven) - finalTotal, 0) : 0
+
+  // ── Customer Step ─────────────────────────────────────────────────────────
+  if (step === 'customer') {
+    return (
+      <div className="min-h-screen bg-gray-50 flex items-center justify-center p-4">
+        <div className="w-full max-w-sm">
+          <div className="text-center mb-6">
+            <div className="w-16 h-16 bg-rose-100 rounded-2xl flex items-center justify-center mx-auto mb-3">
+              <FileText className="w-8 h-8 text-brand-500" />
+            </div>
+            <h1 className="text-2xl font-bold text-gray-900">POS Billing</h1>
+            <p className="text-sm text-gray-500 mt-1">Staff: {user?.first_name || user?.username}</p>
+          </div>
+          <div className="bg-white rounded-2xl shadow-sm border border-gray-100 p-6 space-y-4">
+            <div>
+              <label className="block text-sm font-semibold text-gray-700 mb-2">Customer Phone (optional)</label>
+              <div className="flex gap-2">
+                <input value={customerPhone} onChange={e => setCustomerPhone(e.target.value)}
+                  onKeyDown={e => e.key === 'Enter' && searchCustomer()}
+                  placeholder="9876543210" type="tel"
+                  className="flex-1 px-4 py-3 border-2 border-gray-200 rounded-xl text-base focus:border-brand-500 outline-none" />
+                <button onClick={searchCustomer} className="px-4 py-3 bg-gray-100 text-gray-700 font-semibold rounded-xl hover:bg-gray-200 text-sm">Find</button>
+              </div>
+            </div>
+            {customerFound === true && (
+              <div className="flex items-center gap-3 p-3 bg-rose-50 border border-rose-200 rounded-xl">
+                <CheckCircle className="w-5 h-5 text-brand-500 flex-shrink-0" />
+                <div><p className="text-sm font-bold text-brand-700">{customerName}</p><p className="text-xs text-brand-500">{customerPhone}</p></div>
+              </div>
+            )}
+            {customerFound === false && (
+              <div>
+                <p className="text-xs text-amber-700 mb-2">Not found — enter name to proceed:</p>
+                <input value={customerName} onChange={e => setCustomerName(e.target.value)} placeholder="Customer name"
+                  className="w-full px-4 py-2.5 border border-gray-200 rounded-xl text-sm focus:ring-2 focus:ring-brand-500 outline-none" />
+              </div>
+            )}
+            <button onClick={() => setStep('billing')}
+              className="w-full py-4 bg-brand-500 text-white font-bold rounded-2xl hover:bg-brand-600 text-base flex items-center justify-center gap-2 active:scale-[0.98] mt-2">
+              <ChevronRight className="w-5 h-5" /> Start Billing
+            </button>
+            <button onClick={() => { setCustomerPhone(''); setCustomerName(''); setCustomerFound(null); setStep('billing') }}
+              className="w-full py-2 text-sm text-gray-400 hover:text-gray-600 text-center">
+              Skip — Walk-in customer
+            </button>
+          </div>
+        </div>
+      </div>
+    )
+  }
+
+  // ── Billing Interface ─────────────────────────────────────────────────────
+  return (
+    <div className="flex flex-col bg-gray-100" style={{ height: 'calc(100vh - 56px)' }}>
+
+      {/* ── TOP BAR ── */}
+      <div className="flex-shrink-0 bg-navy-900 text-white">
+        {/* Main top row */}
+        <div className="flex items-center gap-2 px-2 md:px-3 py-2">
+          {/* Back button */}
+          <button onClick={() => setStep('customer')} className="p-2 rounded-lg hover:bg-white/10 active:bg-white/20 flex-shrink-0 transition-colors">
+            <ArrowLeft className="w-5 h-5" />
+          </button>
+
+          {/* Customer info - responsive */}
+          <div className="flex-1 min-w-0">
+            <p className="text-xs md:text-sm font-bold truncate">
+              {customerName || customerPhone ? `👤 ${customerName || customerPhone}` : '👤 Walk-in'}
+            </p>
+            <p className="text-[9px] text-slate-300 hidden lg:block">F2 Search · F4 Pay · F6 Hold · F7 Recall · F8 Summary</p>
+          </div>
+
+          {/* Live Online / Offline + Sync Queue Pill */}
+          <div className="flex items-center gap-1.5 flex-shrink-0">
+            <span className={`inline-flex items-center gap-1 px-2 py-1 rounded-full text-[10px] font-bold ${isOnline ? 'bg-emerald-500/20 text-emerald-300' : 'bg-amber-500/25 text-amber-200'}`}>
+              {isOnline ? <Wifi className="w-3 h-3" /> : <WifiOff className="w-3 h-3" />}
+              <span className="hidden sm:inline">{isOnline ? 'Online' : 'Offline Mode'}</span>
+            </span>
+            {offlineQueue.length > 0 && (
+              <button
+                onClick={syncOfflineBills}
+                disabled={syncing || !isOnline}
+                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-brand-500 hover:bg-brand-600 disabled:opacity-50 text-white text-[10px] font-bold transition-colors"
+                title="Sync offline bills to server"
+              >
+                {syncing ? <RefreshCw className="w-3 h-3 animate-spin" /> : <CloudOff className="w-3 h-3" />}
+                <span>Sync ({offlineQueue.length})</span>
+              </button>
+            )}
+          </div>
+
+          {/* POS Codes List Button (always visible) */}
+          <button
+            type="button"
+            onClick={() => setShowCodesModal(true)}
+            className="flex items-center gap-1 px-2.5 py-1.5 bg-white text-zepto-800 hover:bg-purple-50 text-[11px] font-extrabold rounded-lg shadow-sm flex-shrink-0 transition-colors"
+            title="View all 4-digit POS codes (F1)"
+          >
+            <span>Codes</span>
+            <span className="hidden sm:inline text-[9px] text-zepto-600 font-mono">(F1)</span>
+          </button>
+
+          {/* Desktop action buttons - hidden on mobile */}
+          <div className="hidden lg:flex items-center gap-1 flex-shrink-0">
+            {cart.items.length > 0 && (
+              <button onClick={parkBill}
+                className="flex items-center gap-1 px-2.5 py-1.5 bg-yellow-500 hover:bg-yellow-400 text-black text-[11px] font-bold rounded-lg active:scale-95 transition-colors">
+                <PauseCircle className="w-3.5 h-3.5" /> Hold
+              </button>
+            )}
+            <button onClick={() => { loadParked(); setShowParked(true) }}
+              className="flex items-center gap-1 px-2.5 py-1.5 bg-white/15 hover:bg-white/25 text-white text-[11px] font-bold rounded-lg active:scale-95 relative transition-colors">
+              <RotateCcw className="w-3.5 h-3.5" /> Recall
+              {parkedBills.length > 0 && (
+                <span className="absolute -top-1 -right-1 w-4 h-4 bg-yellow-400 text-black text-[9px] font-extrabold rounded-full flex items-center justify-center">{parkedBills.length}</span>
+              )}
+            </button>
+            <button onClick={loadDaySummary}
+              className="flex items-center gap-1 px-2.5 py-1.5 bg-white/15 hover:bg-white/25 text-white text-[11px] font-bold rounded-lg active:scale-95 transition-colors">
+              <BarChart2 className="w-3.5 h-3.5" /> Summary
+            </button>
+            <button onClick={() => setShowReturnModal(true)}
+              className="flex items-center gap-1 px-2.5 py-1.5 bg-red-500 hover:bg-red-400 text-white text-[11px] font-bold rounded-lg active:scale-95 transition-colors">
+              <RotateCcw className="w-3.5 h-3.5" /> Return
+            </button>
+          </div>
+
+          {/* Staff badge - hidden on mobile */}
+          <span className="hidden md:inline text-[11px] bg-white/20 px-2 py-0.5 rounded-full flex-shrink-0 font-medium">{user?.first_name || 'Staff'}</span>
+
+          {/* Mobile: 3-dot menu - only visible on mobile */}
+          <button onClick={() => setShowActionsMenu(true)}
+            className="lg:hidden p-2 rounded-lg hover:bg-brand-500 active:bg-brand-700 flex-shrink-0 transition-colors">
+            <MoreVertical className="w-5 h-5" />
+          </button>
+
+          {/* Print button if just completed - responsive sizing */}
+          {completedBill && (
+            <button onClick={() => { printBill(completedBill.bill, completedBill.items, customerName, customerPhone, lastPayMethod, lastDiscount); setCompletedBill(null) }}
+              className="flex items-center gap-1 px-2.5 md:px-3 py-1.5 md:py-2 bg-yellow-400 text-gray-900 text-[11px] md:text-xs font-bold rounded-lg flex-shrink-0 animate-bounce transition-colors hover:bg-yellow-500">
+              <Printer className="w-3.5 h-3.5" /> Print
+            </button>
+          )}
+        </div>
+      </div>
+
+      {/* ── Sync / Offline Notice Banner ── */}
+      {syncNotice && (
+        <div className="bg-amber-50 border-b border-amber-200 px-3 py-1.5 text-xs font-semibold text-amber-900 flex items-center justify-between">
+          <span>{syncNotice}</span>
+          {offlineQueue.length > 0 && isOnline && (
+            <button onClick={syncOfflineBills} className="underline text-brand-600 font-bold">Sync Now</button>
+          )}
+        </div>
+      )}
+
+      {/* Hidden barcode input */}
+      <input ref={barcodeRef} onKeyDown={handleBarcodeKey} className="opacity-0 absolute w-0 h-0" tabIndex={-1} readOnly />
+
+      {/* ── MAIN CONTENT ── */}
+      <div className="flex-1 flex min-h-0 overflow-hidden">
+
+        {/* LEFT: Category sidebar (desktop only) */}
+        <div className="hidden lg:flex flex-col w-40 bg-white border-r border-gray-200 overflow-y-auto flex-shrink-0">
+          <button onClick={() => setActiveCat('all')}
+            className={`px-4 py-3 text-left text-sm font-bold border-b border-gray-100 ${activeCat === 'all' ? 'bg-brand-500 text-white' : 'text-gray-700 hover:bg-rose-50'}`}>
+            🛒 All Items
+          </button>
+          {categories.map((c: any) => (
+            <button key={c.id} onClick={() => setActiveCat(String(c.id))}
+              className={`px-4 py-3 text-left text-xs font-semibold border-b border-gray-100 leading-tight transition-colors ${activeCat === String(c.id) ? 'bg-brand-500 text-white' : 'text-gray-600 hover:bg-rose-50'}`}>
+              {c.name}
+            </button>
+          ))}
+        </div>
+
+        {/* CENTER: Products panel */}
+        <div className={`flex flex-col flex-1 min-w-0 ${mobileView !== 'products' ? 'hidden lg:flex' : 'flex'}`}>
+          {/* Search + category chips */}
+          <div className="bg-white border-b border-gray-200 px-2 md:px-3 pt-2 md:pt-3 pb-1.5 md:pb-2 flex-shrink-0 space-y-2">
+            <div className="relative">
+              <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
+              <input
+                ref={searchInputRef}
+                value={search}
+                onChange={e => {
+                  const val = e.target.value
+                  setSearch(val)
+                  const trimmed = val.trim()
+                  if (/^\d{4}$/.test(trimmed)) {
+                    const exact = allProducts.find((p: any) => (p.pos_number || '').trim() === trimmed)
+                    if (exact) {
+                      handleAddProduct(exact)
+                      setSearch('')
+                    }
+                  }
+                }}
+                onKeyDown={e => {
+                  if (e.key === 'Enter' && search.trim()) {
+                    e.preventDefault()
+                    const q = search.trim().toLowerCase()
+                    const exact =
+                      allProducts.find((p: any) => (p.pos_number || '').toLowerCase() === q || String(p.id) === q) ||
+                      (products.length === 1 ? products[0] : null)
+                    if (exact) {
+                      handleAddProduct(exact)
+                      setSearch('')
+                    }
+                  }
+                }}
+                placeholder="Search by name or 4-digit POS code (e.g. 1001)…"
+                className="w-full pl-9 pr-3 py-2 text-sm border border-gray-200 rounded-lg focus:ring-2 focus:ring-zepto-700 outline-none bg-gray-50 transition-all"
+              />
+              {/* Live Suggestions Dropdown when typing code or name */}
+              {search.trim().length > 0 && products.length > 0 && (
+                <div className="absolute left-0 right-0 top-full mt-1 z-30 bg-white border border-gray-200 rounded-xl shadow-xl max-h-60 overflow-y-auto divide-y divide-gray-100">
+                  {products.slice(0, 8).map((p: any) => (
+                    <button
+                      key={`sug-${p.id}`}
+                      type="button"
+                      onClick={() => {
+                        handleAddProduct(p)
+                        setSearch('')
+                        setTimeout(() => searchInputRef.current?.focus(), 60)
+                      }}
+                      className="w-full px-3 py-2 text-left hover:bg-zepto-50 flex items-center justify-between gap-2 transition-colors"
+                    >
+                      <div className="flex items-center gap-2 min-w-0">
+                        <span className="px-1.5 py-0.5 bg-zepto-800 text-white text-[10px] font-mono font-bold rounded flex-shrink-0">
+                          {p.pos_number || `#${p.id}`}
+                        </span>
+                        <span className="text-xs font-bold text-gray-900 truncate">{p.name}</span>
+                      </div>
+                      <span className="text-xs font-extrabold text-brand-600 flex-shrink-0">
+                        ₹{p.unit_price}/{p.unit === 'g' ? 'pack' : p.unit === 'pcs' ? 'pc' : p.unit}
+                      </span>
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+            {/* Universal Keyboard Shortcuts Strip */}
+            <div className="hidden md:flex items-center justify-between gap-2 text-[10.5px] text-gray-500 bg-zepto-50/70 border border-zepto-100 rounded-lg px-2.5 py-1">
+              <div className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5">
+                <span><kbd className="font-mono font-extrabold text-zepto-800">F1</kbd> Codes</span>
+                <span>·</span>
+                <span><kbd className="font-mono font-extrabold text-zepto-800">F2</kbd> Search</span>
+                <span>·</span>
+                <span><kbd className="font-mono font-extrabold text-zepto-800">F4</kbd> Pay</span>
+                <span>·</span>
+                <span><kbd className="font-mono font-extrabold text-zepto-800">F6</kbd> Hold</span>
+                <span>·</span>
+                <span><kbd className="font-mono font-extrabold text-zepto-800">F7</kbd> Recall</span>
+                <span>·</span>
+                <span><kbd className="font-mono font-extrabold text-zepto-800">F8</kbd> Summary</span>
+                <span>·</span>
+                <span><kbd className="font-mono font-extrabold text-zepto-800">Esc</kbd> Back to Search</span>
+              </div>
+              <button
+                type="button"
+                onClick={downloadCodesExcel}
+                className="text-zepto-700 hover:text-brand-600 font-bold whitespace-nowrap flex-shrink-0"
+              >
+                ⬇ Excel Codes
+              </button>
+            </div>
+            {/* Category chips (mobile + tablet) */}
+            <div className="flex gap-1 overflow-x-auto no-scrollbar pb-0.5 lg:hidden">
+              {[{ id: 'all', name: 'All' }, ...categories].map((c: any) => (
+                <button key={c.id} onClick={() => setActiveCat(String(c.id))}
+                  className={`flex-shrink-0 px-2.5 py-1 text-xs font-bold border rounded-full transition-colors ${activeCat === String(c.id) ? 'bg-brand-500 text-white border-brand-500' : 'bg-white text-gray-600 border-gray-200 hover:border-rose-300'}`}>
+                  {c.name}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {/* Product grid - responsive columns */}
+          <div className="flex-1 overflow-y-auto p-2 md:p-3 pb-24 md:pb-4 lg:pb-3">
+            {loading ? (
+              <div className="flex items-center justify-center py-20 text-gray-400 text-sm">Loading…</div>
+            ) : products.length === 0 ? (
+              <div className="text-center py-20 text-gray-400 text-sm">No products found</div>
+            ) : (
+              <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-1.5 md:gap-2.5">
+                {products.map((p: any) => {
+                  const inCart = cart.items.find((i: any) => i.product_id === p.id)
+                  const imgSrc = p.image_url || `/uploads/products/${p.name.toLowerCase().replace(/[^a-z0-9\s]/g,'').replace(/\s+/g,'_').trim()}.webp`
+                  return (
+                    <button key={p.id} onClick={() => handleAddProduct(p)}
+                      className={`relative bg-white rounded-xl md:rounded-2xl border-2 overflow-hidden text-left transition-all active:scale-[0.96] hover:shadow-lg ${inCart ? 'border-brand-500 ring-2 ring-green-200' : 'border-gray-200 hover:border-rose-300'} ${p.stock_units <= 0 ? 'opacity-60' : ''}`}>
+                      {/* Image */}
+                      <div className="w-full aspect-square bg-gray-50 overflow-hidden">
+                        <img src={imgSrc} alt={p.name} className="w-full h-full object-cover"
+                          onError={(e: any) => {
+                            e.target.style.display = 'none'
+                            e.target.parentElement.style.background = 'linear-gradient(135deg,#f0fdf4,#dcfce7)'
+                            e.target.parentElement.innerHTML = '<div style="width:100%;height:100%;display:flex;align-items:center;justify-content:center;font-size:2rem">🌿</div>'
+                          }} />
+                      </div>
+                      {/* Info */}
+                      <div className="p-1.5 md:p-2">
+                        <p className="text-[11px] md:text-xs font-bold text-gray-900 leading-tight line-clamp-2 min-h-[28px]">{p.name}</p>
+                        <p className="text-xs md:text-sm font-extrabold text-brand-600 mt-0.5">
+                          ₹{p.unit_price}<span className="text-[9px] md:text-[10px] text-gray-500 font-normal ml-0.5">/{p.unit === 'g' ? 'pack' : p.unit === 'pcs' ? 'pc' : p.unit}</span>
+                        </p>
+                      </div>
+                      {/* POS Code Badge */}
+                      <span className="absolute top-1.5 left-1.5 px-1.5 py-0.5 bg-zepto-800/90 text-white text-[9px] font-mono font-bold rounded shadow-sm">
+                        {p.pos_number || `#${p.id}`}
+                      </span>
+                      {/* In-cart badge */}
+                      {inCart && (
+                        <div className="absolute top-1.5 right-1.5 w-5 h-5 bg-brand-500 rounded-full flex items-center justify-center text-white text-[9px] font-extrabold shadow-lg">
+                          {inCart.quantity >= 1 && inCart.unit === 'kg' ? formatQty(inCart.quantity, 'kg').replace('kg','') : inCart.quantity}
+                        </div>
+                      )}
+                      {/* Out of stock overlay */}
+                      {p.stock_units <= 0 && (
+                        <div className="absolute inset-0 bg-white/80 flex items-center justify-center">
+                          <span className="text-[9px] font-bold text-gray-400 bg-gray-100 px-1.5 py-0.5 rounded-full">Out of Stock</span>
+                        </div>
+                      )}
+                    </button>
+                  )
+                })}
+              </div>
+            )}
+          </div>
+        </div>
+
+        {/* RIGHT: Cart / Bill panel */}
+        <div className={`flex flex-col bg-white border-l border-gray-200 flex-shrink-0 ${mobileView !== 'cart' ? 'hidden lg:flex lg:w-80' : 'flex w-full'}`}>
+          {/* Cart header */}
+          <div className="flex items-center justify-between px-3 md:px-4 py-2 md:py-3 bg-gray-50 border-b border-gray-200 flex-shrink-0">
+            {/* Mobile back button */}
+            <button onClick={() => setMobileView('products')} className="lg:hidden mr-2 p-1 rounded-lg hover:bg-gray-200 text-gray-500 active:scale-95 transition-colors">
+              <ArrowLeft className="w-5 h-5" />
+            </button>
+            <div className="flex items-center gap-1.5 md:gap-2 flex-1">
+              <ShoppingCart className="w-4 h-4 text-brand-500 flex-shrink-0" />
+              <span className="font-bold text-xs md:text-sm text-gray-900">Current Bill</span>
+              {cart.items.length > 0 && (
+                <span className="px-1.5 py-0.5 bg-brand-500 text-white text-[9px] font-extrabold rounded-full">{cart.items.length}</span>
+              )}
+            </div>
+            {cart.items.length > 0 && (
+              <button onClick={clearCartItems} className="text-xs text-red-400 hover:text-red-600 font-semibold">Clear</button>
+            )}
+          </div>
+
+          {/* Cart items */}
+          <div className="flex-1 overflow-y-auto">
+            {cart.items.length === 0 ? (
+              <div className="flex flex-col items-center justify-center h-full text-gray-300 py-16">
+                <ShoppingCart className="w-12 h-12 md:w-14 md:h-14 mb-3" />
+                <p className="text-sm font-semibold text-gray-400">Cart is empty</p>
+                <p className="text-xs text-gray-300 mt-1">Tap products to add</p>
+              </div>
+            ) : (
+              <div className="divide-y divide-gray-100">
+                {cart.items.map((item: any) => (
+                  <div key={item.product_id} className="flex items-center gap-1.5 md:gap-2 px-2.5 md:px-3 py-2.5 md:py-3">
+                    <div className="flex-1 min-w-0">
+                      <p className="text-xs md:text-sm font-semibold text-gray-900 truncate">{item.product_name}</p>
+                      <p className="text-[11px] text-gray-400 mt-0.5">
+                        ₹{item.unit_price} × {formatQty(item.quantity, item.unit)}
+                        {' = '}<span className="font-bold text-brand-500">₹{(item.unit_price * item.quantity).toFixed(2)}</span>
+                      </p>
+                    </div>
+                    <div className="flex items-center gap-0.5 flex-shrink-0">
+                      <button onClick={() => updateCartQty(item.product_id, Math.max(0, item.quantity - (item.unit === 'kg' ? 0.25 : 1)))}
+                        className="w-7 h-7 md:w-8 md:h-8 rounded-lg bg-gray-100 hover:bg-gray-200 active:bg-gray-300 flex items-center justify-center transition-colors">
+                        <Minus className="w-3 h-3" />
+                      </button>
+                      <span className="w-10 md:w-12 text-center text-[11px] md:text-xs font-bold text-gray-900">{formatQty(item.quantity, item.unit)}</span>
+                      <button onClick={() => updateCartQty(item.product_id, item.quantity + (item.unit === 'kg' ? 0.25 : 1))}
+                        className="w-7 h-7 md:w-8 md:h-8 rounded-lg bg-gray-100 hover:bg-gray-200 active:bg-gray-300 flex items-center justify-center transition-colors">
+                        <Plus className="w-3 h-3" />
+                      </button>
+                      <button onClick={() => removeFromCart(item.product_id)}
+                        className="w-7 h-7 md:w-8 md:h-8 rounded-lg text-red-400 hover:bg-red-50 hover:text-red-600 flex items-center justify-center ml-0.5 transition-colors">
+                        <Trash2 className="w-3 h-3" />
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+
+          {/* Total + Checkout */}
+          <div className="border-t border-gray-200 flex-shrink-0">
+            <div className="px-2.5 md:px-4 py-2 md:py-3 bg-gray-50 space-y-0.5 md:space-y-1">
+              <div className="flex justify-between text-xs md:text-sm text-gray-500">
+                <span>{cart.items.length} item{cart.items.length !== 1 ? 's' : ''}</span>
+                <span>₹{cart.subtotal}</span>
+              </div>
+              <div className="flex justify-between font-extrabold text-lg md:text-xl text-gray-900">
+                <span>Total</span>
+                <span className="text-brand-600">₹{cart.total}</span>
+              </div>
+            </div>
+            <div className="p-2 md:p-3">
+              <button onClick={() => setCheckoutOpen(true)} disabled={!cart.items.length}
+                className="w-full py-3 md:py-4 bg-brand-500 text-white font-extrabold text-sm md:text-lg rounded-xl md:rounded-2xl hover:bg-brand-600 disabled:opacity-40 flex items-center justify-center gap-2 active:scale-[0.98] shadow-lg shadow-brand-500/20 transition-all">
+                <Banknote className="w-4 h-4 md:w-5 md:h-5" /> Checkout
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {/* Mobile: floating cart button */}
+      {mobileView === 'products' && cart.items.length > 0 && (
+        <button onClick={() => setMobileView('cart')}
+          className="lg:hidden fixed bottom-4 left-4 right-4 z-40 py-4 bg-brand-500 text-white font-extrabold text-base rounded-2xl shadow-2xl shadow-green-600/40 flex items-center justify-between px-5 active:scale-[0.98] transition-all">
+          <div className="flex items-center gap-2.5">
+            <span className="w-7 h-7 bg-white text-brand-600 rounded-full flex items-center justify-center text-sm font-extrabold">{cart.items.length}</span>
+            <span>{cart.items.length} item{cart.items.length > 1 ? 's' : ''}</span>
+          </div>
+          <div className="flex items-center gap-2">
+            <span className="text-lg font-extrabold">₹{cart.total}</span>
+            <ShoppingCart className="w-5 h-5" />
+          </div>
+        </button>
+      )}
+
+      {/* Mobile: Actions sheet (3-dot menu) */}
+      {showActionsMenu && (
+        <div className="lg:hidden fixed inset-0 z-50 flex items-end bg-black/40" onClick={() => setShowActionsMenu(false)}>
+          <div className="w-full bg-white rounded-t-3xl p-5 space-y-3" onClick={e => e.stopPropagation()}>
+            <div className="w-10 h-1 bg-gray-200 rounded-full mx-auto mb-4" />
+            <p className="text-xs font-bold text-gray-400 uppercase px-1">Bill Actions</p>
+            {cart.items.length > 0 && (
+              <button onClick={parkBill}
+                className="w-full flex items-center gap-4 px-4 py-4 bg-yellow-50 border border-yellow-200 rounded-2xl text-left active:scale-[0.98]">
+                <div className="w-10 h-10 bg-yellow-400 rounded-xl flex items-center justify-center flex-shrink-0">
+                  <PauseCircle className="w-5 h-5 text-white" />
+                </div>
+                <div>
+                  <p className="font-bold text-gray-900">Hold Bill</p>
+                  <p className="text-xs text-gray-500">Park current bill, start a new one</p>
+                </div>
+              </button>
+            )}
+            <button onClick={() => { loadParked(); setShowParked(true); setShowActionsMenu(false) }}
+              className="w-full flex items-center gap-4 px-4 py-4 bg-blue-50 border border-blue-200 rounded-2xl text-left active:scale-[0.98] relative">
+              <div className="w-10 h-10 bg-blue-500 rounded-xl flex items-center justify-center flex-shrink-0">
+                <RotateCcw className="w-5 h-5 text-white" />
+              </div>
+              <div>
+                <p className="font-bold text-gray-900">Recall Bill</p>
+                <p className="text-xs text-gray-500">{parkedBills.length > 0 ? `${parkedBills.length} bill(s) on hold` : 'No bills on hold'}</p>
+              </div>
+              {parkedBills.length > 0 && (
+                <span className="ml-auto w-6 h-6 bg-yellow-400 text-black text-xs font-extrabold rounded-full flex items-center justify-center">{parkedBills.length}</span>
+              )}
+            </button>
+            <button onClick={loadDaySummary}
+              className="w-full flex items-center gap-4 px-4 py-4 bg-rose-50 border border-rose-200 rounded-2xl text-left active:scale-[0.98]">
+              <div className="w-10 h-10 bg-brand-500 rounded-xl flex items-center justify-center flex-shrink-0">
+                <BarChart2 className="w-5 h-5 text-white" />
+              </div>
+              <div>
+                <p className="font-bold text-gray-900">Day Summary</p>
+                <p className="text-xs text-gray-500">Today's sales overview</p>
+              </div>
+            </button>
+            <button onClick={() => { setShowReturnModal(true); setShowActionsMenu(false) }}
+              className="w-full flex items-center gap-4 px-4 py-4 bg-red-50 border border-red-200 rounded-2xl text-left active:scale-[0.98]">
+              <div className="w-10 h-10 bg-red-500 rounded-xl flex items-center justify-center flex-shrink-0">
+                <RotateCcw className="w-5 h-5 text-white" />
+              </div>
+              <div>
+                <p className="font-bold text-gray-900">Return / Refund</p>
+                <p className="text-xs text-gray-500">Process a return by bill number</p>
+              </div>
+            </button>
+            <button onClick={() => setShowActionsMenu(false)}
+              className="w-full py-3.5 bg-gray-100 text-gray-600 font-semibold rounded-2xl active:scale-[0.98]">
+              Cancel
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* POS 4-Digit Code Directory Modal */}
+      {showCodesModal && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-3 sm:p-4"
+          onClick={() => { setShowCodesModal(false); setTimeout(() => searchInputRef.current?.focus(), 40) }}
+        >
+          <div
+            className="bg-white rounded-2xl shadow-2xl w-full max-w-2xl max-h-[82vh] flex flex-col overflow-hidden"
+            onClick={e => e.stopPropagation()}
+          >
+            <div className="px-5 py-3.5 bg-zepto-800 text-white flex items-center justify-between gap-3">
+              <div>
+                <h3 className="font-extrabold text-base">POS 4-Digit Code Directory (By Category)</h3>
+                <p className="text-[11px] text-purple-200 mt-0.5">
+                  <span className="font-mono font-bold">F1</span> Codes · <span className="font-mono font-bold">F2</span> Search · <span className="font-mono font-bold">F4</span> Pay · <span className="font-mono font-bold">F6</span> Hold · <span className="font-mono font-bold">F7</span> Recall · <span className="font-mono font-bold">F8</span> Summary · <span className="font-mono font-bold">Esc</span> Search
+                </p>
+              </div>
+              <div className="flex items-center gap-2 flex-shrink-0">
+                <button
+                  type="button"
+                  onClick={checkCodes}
+                  className="px-3 py-1.5 bg-white/15 hover:bg-white/25 text-white text-xs font-extrabold rounded-lg transition-colors"
+                >
+                  Check Codes
+                </button>
+                <button
+                  type="button"
+                  onClick={downloadCodesExcel}
+                  className="px-3 py-1.5 bg-emerald-500 hover:bg-emerald-400 text-white text-xs font-extrabold rounded-lg shadow-sm transition-colors"
+                >
+                  ⬇ Download Excel
+                </button>
+                <button
+                  type="button"
+                  onClick={() => { setShowCodesModal(false); setTimeout(() => searchInputRef.current?.focus(), 40) }}
+                  className="p-1.5 rounded-lg hover:bg-white/15"
+                >
+                  <X className="w-5 h-5" />
+                </button>
+              </div>
+            </div>
+            <div className="flex-1 overflow-y-auto">
+              {(() => {
+                const groups: Record<string, any[]> = {}
+                const sorted = [...allProducts].sort((a: any, b: any) =>
+                  String(a.pos_number || a.id).localeCompare(String(b.pos_number || b.id))
+                )
+                for (const p of sorted) {
+                  const cat = p.category_name || 'Produce'
+                  if (!groups[cat]) groups[cat] = []
+                  groups[cat].push(p)
+                }
+                return Object.entries(groups).map(([catName, items]) => (
+                  <div key={catName}>
+                    <div className="sticky top-0 bg-zepto-50 px-4 py-2 border-y border-zepto-100 flex items-center justify-between">
+                      <span className="text-xs font-extrabold text-zepto-800 uppercase tracking-wide">{catName}</span>
+                      <span className="text-[11px] font-mono font-bold text-zepto-700">
+                        {items[0]?.pos_number || ''} – {items[items.length - 1]?.pos_number || ''} ({items.length})
+                      </span>
+                    </div>
+                    <div className="divide-y divide-gray-100">
+                      {items.map((p: any) => (
+                        <button
+                          key={`code-${p.id}`}
+                          type="button"
+                          onClick={() => {
+                            setShowCodesModal(false)
+                            handleAddProduct(p)
+                            setTimeout(() => searchInputRef.current?.focus(), 60)
+                          }}
+                          className="w-full px-4 py-2.5 text-left hover:bg-zepto-50 flex items-center justify-between gap-3 transition-colors"
+                        >
+                          <div className="flex items-center gap-3 min-w-0">
+                            <span className="px-2 py-1 bg-zepto-800 text-white text-xs font-mono font-extrabold rounded-lg flex-shrink-0">
+                              {p.pos_number || `#${p.id}`}
+                            </span>
+                            <div className="min-w-0">
+                              <p className="text-sm font-bold text-gray-900 truncate">{p.name}</p>
+                              {p.name_tamil && <p className="text-[11px] text-gray-500 truncate">{p.name_tamil}</p>}
+                            </div>
+                          </div>
+                          <span className="text-sm font-extrabold text-brand-600 flex-shrink-0">
+                            ₹{p.unit_price}/{p.unit === 'g' ? 'pack' : p.unit === 'pcs' ? 'pc' : p.unit}
+                          </span>
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                ))
+              })()}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Weight Modal */}
+      {weightProduct && (
+        <WeightModal
+          product={weightProduct}
+          onAdd={(qty) => addToCart(weightProduct.id, qty)}
+          onClose={() => {
+            setWeightProduct(null)
+            setTimeout(() => searchInputRef.current?.focus(), 60)
+          }}
+        />
+      )}
+
+      {/* Checkout Modal */}
+      {checkoutOpen && (
+        <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/50 p-0 sm:p-4" onClick={() => setCheckoutOpen(false)}>
+          <div className="bg-white w-full sm:w-96 sm:rounded-2xl rounded-t-3xl shadow-2xl max-h-[90vh] overflow-y-auto" onClick={e => e.stopPropagation()}>
+            <div className="flex items-center justify-between px-5 py-4 border-b sticky top-0 bg-white z-10">
+              <h2 className="font-bold text-lg">Complete Sale</h2>
+              <button onClick={() => setCheckoutOpen(false)} className="p-2 rounded-xl hover:bg-gray-100 text-gray-400"><X className="w-5 h-5" /></button>
+            </div>
+            <div className="p-5 space-y-4">
+              <div className="bg-gray-50 rounded-2xl p-3 max-h-40 overflow-y-auto space-y-1.5">
+                {cart.items.map((i: any) => (
+                  <div key={i.product_id} className="flex justify-between text-sm">
+                    <span className="text-gray-700">{i.product_name} <span className="text-gray-400">({formatQty(i.quantity, i.unit)})</span></span>
+                    <span className="font-bold text-gray-900">₹{(i.unit_price * i.quantity).toFixed(2)}</span>
+                  </div>
+                ))}
+              </div>
+              <div>
+                <p className="text-xs font-bold text-gray-500 uppercase mb-2">Payment Method</p>
+                <div className="grid grid-cols-3 gap-2">
+                  {[{ v: 'cash', label: '💵 Cash' }, { v: 'upi', label: '📱 UPI' }, { v: 'card', label: '💳 Card' }].map(m => (
+                    <button key={m.v} onClick={() => setPayMethod(m.v)}
+                      className={`py-3 rounded-2xl text-sm font-bold border-2 transition-all active:scale-95 ${payMethod === m.v ? 'border-brand-500 bg-rose-50 text-brand-600' : 'border-gray-200 text-gray-600 hover:border-gray-300'}`}>
+                      {m.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+              <div className="flex gap-3">
+                <div className="flex-1">
+                  <p className="text-xs font-bold text-gray-500 uppercase mb-1">Discount (₹)</p>
+                  <input type="number" value={discount} onChange={e => setDiscount(e.target.value)} placeholder="0"
+                    className="w-full px-3 py-2.5 border-2 border-gray-200 rounded-xl text-sm focus:border-brand-500 outline-none" />
+                </div>
+                {payMethod === 'cash' && (
+                  <div className="flex-1">
+                    <p className="text-xs font-bold text-gray-500 uppercase mb-1">Cash Given (₹)</p>
+                    <input type="number" value={cashGiven} onChange={e => setCashGiven(e.target.value)} placeholder={finalTotal.toFixed(2)}
+                      className="w-full px-3 py-2.5 border-2 border-gray-200 rounded-xl text-sm focus:border-brand-500 outline-none" />
+                  </div>
+                )}
+              </div>
+              <div className="bg-rose-50 border-2 border-rose-200 rounded-2xl p-4 space-y-2">
+                <div className="flex justify-between text-sm text-gray-600"><span>Subtotal</span><span>₹{subtotal.toFixed(2)}</span></div>
+                {discountAmt > 0 && <div className="flex justify-between text-sm text-red-600 font-semibold"><span>Discount</span><span>-₹{discountAmt.toFixed(2)}</span></div>}
+                <div className="flex justify-between text-2xl font-extrabold pt-2 border-t border-rose-200"><span>Total</span><span className="text-brand-600">₹{finalTotal.toFixed(2)}</span></div>
+                {payMethod === 'cash' && cashGiven && parseFloat(cashGiven) >= finalTotal && (
+                  <div className="flex justify-between text-base font-bold text-blue-700 bg-blue-50 rounded-xl px-3 py-2 mt-1">
+                    <span>Change</span><span>₹{change.toFixed(2)}</span>
+                  </div>
+                )}
+              </div>
+              <button onClick={doCheckout} disabled={processing || !cart.items.length}
+                className="w-full py-4 bg-brand-500 text-white font-extrabold text-lg rounded-2xl hover:bg-brand-600 disabled:opacity-50 flex items-center justify-center gap-2 active:scale-[0.98] shadow-lg shadow-brand-500/20">
+                <Banknote className="w-5 h-5" />
+                {processing ? 'Processing…' : `Collect ₹${finalTotal.toFixed(2)}`}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Sale Complete */}
+      {completedBill && !checkoutOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4" onClick={() => setCompletedBill(null)}>
+          <div className="bg-white rounded-3xl shadow-2xl w-full max-w-sm p-6 text-center" onClick={e => e.stopPropagation()}>
+            <div className="w-20 h-20 bg-rose-100 rounded-full flex items-center justify-center mx-auto mb-4">
+              <CheckCircle className="w-10 h-10 text-brand-500" />
+            </div>
+            <h2 className="text-2xl font-extrabold text-gray-900">Sale Complete!</h2>
+            <p className="text-3xl font-extrabold text-brand-600 mt-2">₹{completedBill.bill.total}</p>
+            <p className="text-sm text-gray-400 mt-1">Bill #{completedBill.bill.bill_number}</p>
+            {change > 0 && <p className="mt-3 text-lg font-bold text-blue-600 bg-blue-50 rounded-2xl py-3">Return ₹{change.toFixed(2)} change</p>}
+            <div className="flex gap-3 mt-5">
+              <button onClick={() => { printBill(completedBill.bill, completedBill.items, customerName, customerPhone, lastPayMethod, lastDiscount); setCompletedBill(null) }}
+                className="flex-1 py-3.5 border-2 border-brand-500 text-brand-600 font-bold rounded-2xl hover:bg-rose-50 flex items-center justify-center gap-2 active:scale-95">
+                <Printer className="w-4 h-4" /> Print
+              </button>
+              <button onClick={() => setCompletedBill(null)}
+                className="flex-1 py-3.5 bg-brand-500 text-white font-bold rounded-2xl hover:bg-brand-600 active:scale-95">
+                New Sale
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Parked Bills Modal */}
+      {showParked && (
+        <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/50 p-0 sm:p-4" onClick={() => setShowParked(false)}>
+          <div className="bg-white w-full sm:w-[480px] rounded-t-3xl sm:rounded-2xl shadow-2xl max-h-[80vh] flex flex-col" onClick={e => e.stopPropagation()}>
+            <div className="flex items-center justify-between px-5 py-4 border-b flex-shrink-0">
+              <h2 className="font-bold text-lg">Parked Bills ({parkedBills.length})</h2>
+              <button onClick={() => setShowParked(false)} className="p-2 rounded-xl hover:bg-gray-100"><X className="w-5 h-5 text-gray-400" /></button>
+            </div>
+            <div className="p-4 space-y-2 overflow-y-auto">
+              {parkedBills.length === 0 && <p className="text-center text-gray-400 py-10 text-sm">No parked bills</p>}
+              {parkedBills.map((b: any) => (
+                <div key={b.id} className="flex items-center gap-3 p-3.5 bg-yellow-50 border border-yellow-200 rounded-2xl">
+                  <div className="flex-1 min-w-0">
+                    <p className="font-bold text-sm text-gray-900">{b.label}</p>
+                    <p className="text-xs text-gray-500">{b.items.length} items · ₹{b.subtotal}</p>
+                  </div>
+                  <button onClick={() => recallBill(b.id)} className="px-4 py-2 bg-brand-500 text-white text-xs font-bold rounded-xl hover:bg-brand-600 active:scale-95">Recall</button>
+                  <button onClick={() => deleteParked(b.id)} className="p-2 bg-red-50 text-red-400 rounded-xl hover:bg-red-100 active:scale-95"><Trash2 className="w-4 h-4" /></button>
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Day Summary Modal */}
+      {showDaySummary && daySummary && (
+        <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/50 p-0 sm:p-4" onClick={() => setShowDaySummary(false)}>
+          <div className="bg-white w-full sm:w-96 rounded-t-3xl sm:rounded-2xl shadow-2xl max-h-[85vh] overflow-y-auto" onClick={e => e.stopPropagation()}>
+            <div className="flex items-center justify-between px-5 py-4 border-b sticky top-0 bg-white z-10">
+              <h2 className="font-bold text-lg">Day Summary — {daySummary.date}</h2>
+              <button onClick={() => setShowDaySummary(false)} className="p-2 rounded-xl hover:bg-gray-100"><X className="w-5 h-5 text-gray-400" /></button>
+            </div>
+            <div className="p-5 space-y-4">
+              <div className="grid grid-cols-2 gap-3">
+                {[
+                  { label: 'Total Bills', val: daySummary.total_bills, color: 'bg-blue-50 text-blue-700 border-blue-100' },
+                  { label: 'Revenue', val: `₹${parseFloat(daySummary.total_revenue || 0).toLocaleString()}`, color: 'bg-rose-50 text-brand-600 border-rose-100' },
+                  { label: 'Cash', val: `₹${parseFloat(daySummary.cash || 0).toFixed(0)}`, color: 'bg-yellow-50 text-yellow-700 border-yellow-100' },
+                  { label: 'UPI', val: `₹${parseFloat(daySummary.upi || 0).toFixed(0)}`, color: 'bg-purple-50 text-purple-700 border-purple-100' },
+                  { label: 'Card', val: `₹${parseFloat(daySummary.card || 0).toFixed(0)}`, color: 'bg-indigo-50 text-indigo-700 border-indigo-100' },
+                  { label: 'Discounts', val: `₹${parseFloat(daySummary.total_discount || 0).toFixed(0)}`, color: 'bg-red-50 text-red-700 border-red-100' },
+                ].map(c => (
+                  <div key={c.label} className={`p-4 rounded-2xl border ${c.color}`}>
+                    <p className="text-[10px] font-bold uppercase opacity-60 mb-1">{c.label}</p>
+                    <p className="text-xl font-extrabold">{c.val}</p>
+                  </div>
+                ))}
+              </div>
+              {daySummary.top_products?.length > 0 && (
+                <div className="bg-gray-50 rounded-2xl p-4">
+                  <p className="text-xs font-bold text-gray-400 uppercase mb-3">Top Sold Today</p>
+                  <div className="space-y-2">
+                    {daySummary.top_products.slice(0, 5).map((p: any, i: number) => (
+                      <div key={i} className="flex justify-between items-center text-sm">
+                        <span className="text-gray-700 font-medium">{p.name}</span>
+                        <span className="font-bold text-brand-600 text-xs">{parseFloat(p.total_qty).toFixed(2)}{p.unit} · ₹{parseFloat(p.revenue).toFixed(0)}</span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+              <button onClick={() => setShowDaySummary(false)} className="w-full py-3.5 bg-brand-500 text-white font-bold rounded-2xl hover:bg-brand-600 active:scale-95">Close</button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Return Modal */}
+      {showReturnModal && (
+        <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/50 p-0 sm:p-4" onClick={() => setShowReturnModal(false)}>
+          <div className="bg-white w-full sm:w-96 rounded-t-3xl sm:rounded-2xl shadow-2xl p-6" onClick={e => e.stopPropagation()}>
+            <h2 className="font-bold text-lg mb-1">Return / Refund</h2>
+            <p className="text-sm text-gray-500 mb-4">Enter the bill number. Stock will be restored automatically.</p>
+            <input value={returnBillId} onChange={e => setReturnBillId(e.target.value.toUpperCase())}
+              placeholder="e.g. POS-1234567890"
+              className="w-full px-4 py-3 border-2 border-gray-200 rounded-xl text-sm font-mono focus:border-red-500 outline-none mb-4" />
+            <div className="flex gap-3">
+              <button onClick={() => setShowReturnModal(false)} className="flex-1 py-3.5 bg-gray-100 text-gray-700 font-semibold rounded-2xl active:scale-95">Cancel</button>
+              <button onClick={returnBill} disabled={!returnBillId.trim()}
+                className="flex-1 py-3.5 bg-red-600 text-white font-bold rounded-2xl hover:bg-red-700 disabled:opacity-40 active:scale-95">
+                Return Bill
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  )
+}
