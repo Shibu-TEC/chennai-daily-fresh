@@ -228,7 +228,7 @@ export default function Subscriptions() {
       setShowMilkForm(false)
       setSelectedMilkPlan(null)
       setMilkForm({ quantity_ml: 500, frequency: 'daily', delivery_address: '', delivery_time: 'morning', custom_days: [] })
-      alert('✓ Milk subscription created! Please upload payment proof to activate.')
+      alert('✓ Veggie box subscription created! Please upload payment proof to activate.')
       load()
     } catch (e: any) { alert(e.message) }
     setSubmitting(false)
@@ -257,7 +257,7 @@ export default function Subscriptions() {
           <Crown className="w-4 h-4 inline mr-1" />Premium Plans
         </button>
         <button onClick={() => setTab('milk')} className={`pb-3 px-1 text-sm font-semibold border-b-2 transition-all ${tab === 'milk' ? 'border-brand-500 text-brand-600' : 'border-transparent text-gray-400'}`}>
-          <Milk className="w-4 h-4 inline mr-1" />Fresh Produce Box Delivery
+          <Milk className="w-4 h-4 inline mr-1" />Fresh Produce Box Delivery</button><button onClick={() => navigate('/packages')} className="pb-3 px-1 text-sm font-semibold border-b-2 border-transparent text-gray-500 hover:text-brand-600 transition-all">📦 Package Deals
         </button>
       </div>
 
@@ -383,11 +383,11 @@ export default function Subscriptions() {
                     )}
                   </div>
                   <div className="flex flex-wrap gap-2 mt-2 text-[10px] text-gray-500">
-                    <span>📦 {(plan.quantity_options || []).map((q: number) => q >= 1000 ? (q / 1000) + 'L' : q + 'ml').join(', ')}</span>
+                    <span>📦 {(plan.quantity_options || []).map((q: number) => q >= 1000 ? (q / 1000) + 'kg' : q + 'g').join(', ')}</span>
                     <span>🕐 {(plan.delivery_times || []).map((t: string) => t === 'morning' ? '6-8AM' : '5-7PM').join(', ')}</span>
                     <span>📅 {plan.duration_months}mo</span>
                   </div>
-                  <button onClick={() => { setSelectedMilkPlan(plan); setShowMilkForm(true) }}
+                  <button onClick={() => { setSelectedMilkPlan(plan); setMilkForm(f => ({ ...f, quantity_ml: plan.quantity_options?.[0] || 500, frequency: plan.frequency_options?.[0] || 'daily', delivery_time: plan.delivery_times?.[0] || 'morning' })); setShowMilkForm(true) }}
                     className="w-full mt-3 py-2.5 bg-brand-500 text-white font-bold text-xs rounded-xl hover:bg-brand-600 active:scale-[0.98] transition-all">
                     Subscribe — ₹{plan.monthly_price}/mo
                   </button>
@@ -404,7 +404,7 @@ export default function Subscriptions() {
                 <div key={sub.id} className={`p-4 rounded-2xl border-2 mb-3 ${sub.status === 'active' ? 'border-rose-200 bg-rose-50/30' : sub.status === 'pending' ? 'border-amber-200 bg-amber-50/30' : sub.status === 'paused' ? 'border-yellow-200 bg-yellow-50/30' : 'border-gray-100 bg-gray-50/30'}`}>
                   <div className="flex items-start justify-between">
                     <div>
-                      <h3 className="font-bold text-gray-900 text-sm">{sub.plan_name || sub.product_name || 'Milk'}</h3>
+                      <h3 className="font-bold text-gray-900 text-sm">{sub.plan_name || sub.product_name || 'Veggie Box'}</h3>
                       <p className="text-xs text-gray-500 mt-0.5">{sub.quantity_ml}g · {sub.frequency} · {sub.delivery_time}</p>
                       {sub.monthly_amount > 0 && <p className="text-xs text-brand-500 font-semibold mt-0.5">₹{sub.monthly_amount}/month</p>}
                     </div>
@@ -475,7 +475,7 @@ export default function Subscriptions() {
                     <select value={milkForm.quantity_ml} onChange={e => setMilkForm(f => ({ ...f, quantity_ml: Number(e.target.value) }))}
                       className="w-full px-3 py-2.5 border border-gray-200 rounded-xl text-sm outline-none focus:ring-2 focus:ring-brand-500">
                       {(selectedMilkPlan.quantity_options || [500]).map((q: number) => (
-                        <option key={q} value={q}>{q >= 1000 ? (q / 1000) + ' Litre' : q + ' ml'}</option>
+                        <option key={q} value={q}>{q >= 1000 ? (q / 1000) + ' kg' : q + ' g'}</option>
                       ))}
                     </select>
                   </div>
@@ -494,7 +494,7 @@ export default function Subscriptions() {
                   <select value={milkForm.frequency} onChange={e => setMilkForm(f => ({ ...f, frequency: e.target.value }))}
                     className="w-full px-3 py-2.5 border border-gray-200 rounded-xl text-sm outline-none focus:ring-2 focus:ring-brand-500">
                     {(selectedMilkPlan.frequency_options || ['daily']).map((fr: string) => (
-                      <option key={fr} value={fr}>{fr === 'daily' ? 'Daily' : fr === 'alternate' ? 'Alternate Days' : fr === 'weekdays' ? 'Weekdays Only' : 'Custom Days'}</option>
+                      <option key={fr} value={fr}>{fr === 'daily' ? 'Daily' : fr === 'alternate' ? 'Alternate Days' : fr === 'weekdays' ? 'Weekdays Only' : fr === 'weekly' ? 'Weekly' : fr === 'biweekly' ? 'Bi-Weekly' : fr === 'sunday' ? 'Every Sunday' : 'Custom Days'}</option>
                     ))}
                   </select>
                 </div>
