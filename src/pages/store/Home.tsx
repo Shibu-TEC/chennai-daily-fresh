@@ -407,52 +407,86 @@ export default function Home() {
         <section className="relative">
           <div className="relative rounded-2xl lg:rounded-3xl overflow-hidden shadow-md">
             {banners.length > 0 ? (
-              <div
-                className="relative min-h-[200px] sm:min-h-[260px] lg:aspect-[2.6/1] flex items-center cursor-pointer"
-                style={{
-                  background:
-                    banners[slideIdx]?.background_color === '#064E3B'
-                      ? 'linear-gradient(135deg, #064E3B 0%, #047857 55%, #10B981 100%)'
-                      : banners[slideIdx]?.background_color === '#831843'
-                        ? 'linear-gradient(135deg, #831843 0%, #BE185D 55%, #EC4899 100%)'
-                        : banners[slideIdx]?.background_color === '#3B007A' || !banners[slideIdx]?.background_color
-                          ? 'linear-gradient(135deg, #3B007A 0%, #5B11A8 55%, #7C22CE 100%)'
-                          : banners[slideIdx].background_color
-                }}
-                onClick={() => banners[slideIdx]?.link_url && (window.location.href = banners[slideIdx].link_url)}
-              >
-                {banners[slideIdx]?.image && (
-                  <>
-                    <img
-                      src={
-                        banners[slideIdx].image.startsWith('/')
-                          ? banners[slideIdx].image
-                          : `/uploads/banners/${banners[slideIdx].image}`
-                      }
-                      alt={banners[slideIdx].title}
-                      className="absolute inset-0 w-full h-full object-cover"
-                      onError={(e: any) => { e.target.style.display = 'none' }}
-                    />
-                    <div className="absolute inset-0 bg-gradient-to-r from-black/80 via-black/50 to-black/15" />
-                  </>
-                )}
-                <div className="relative z-10 p-6 sm:p-10 lg:p-14 max-w-2xl">
-                  <span className="inline-block px-3 py-1 rounded-full bg-white/15 text-[11px] font-bold text-emerald-300 uppercase tracking-wider">
-                    Chennai Daily Fresh
-                  </span>
-                  <h1 className="text-2xl sm:text-4xl font-extrabold text-white mt-3 leading-tight">
-                    {banners[slideIdx].title}
-                  </h1>
-                  {banners[slideIdx].subtitle && (
-                    <p className="text-xs sm:text-sm text-white/85 mt-2 max-w-lg">
-                      {banners[slideIdx].subtitle}
-                    </p>
-                  )}
-                  <span className="mt-5 inline-flex items-center gap-1.5 px-5 py-2.5 bg-brand-500 hover:bg-brand-600 text-white text-xs sm:text-sm font-bold rounded-xl shadow">
-                    {banners[slideIdx].button_text || 'Order Now'} <ArrowRight className="w-4 h-4" />
-                  </span>
-                </div>
-              </div>
+              (() => {
+                const b = banners[slideIdx] || banners[0]
+                const bg = b?.background_color || '#3B007A'
+                const isGreen = bg.toUpperCase() === '#064E3B'
+                const isPink = bg.toUpperCase() === '#831843'
+                const isPurple = bg.toUpperCase() === '#3B007A' || (!isGreen && !isPink)
+                const imgSrc = b?.image
+                  ? (b.image.startsWith('/') ? b.image : `/uploads/banners/${b.image}`)
+                  : null
+                return (
+                  <div
+                    className="relative p-6 sm:p-10 lg:px-14 lg:py-11 flex flex-col sm:flex-row items-center justify-between gap-6 min-h-[210px] sm:min-h-[270px] text-white cursor-pointer"
+                    style={{
+                      background: isGreen
+                        ? 'linear-gradient(135deg, #0B381B 0%, #0C831F 55%, #16A34A 100%)'
+                        : isPink
+                          ? 'linear-gradient(135deg, #831843 0%, #BE185D 55%, #EC4899 100%)'
+                          : isPurple && bg.toUpperCase() === '#3B007A'
+                            ? 'linear-gradient(135deg, #3B007A 0%, #51089E 55%, #6B21A8 100%)'
+                            : bg
+                    }}
+                    onClick={() => b?.link_url && (window.location.href = b.link_url)}
+                  >
+                    {imgSrc && (
+                      <>
+                        <img
+                          src={imgSrc}
+                          alt={b.title}
+                          className="absolute inset-0 w-full h-full object-cover"
+                          onError={(e: any) => { e.target.style.display = 'none' }}
+                        />
+                        <div className="absolute inset-0 bg-gradient-to-r from-black/80 via-black/50 to-black/15" />
+                      </>
+                    )}
+                    <div className="relative z-10 max-w-xl text-center sm:text-left">
+                      <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/15 text-emerald-300 text-[11px] font-bold tracking-wider uppercase">
+                        <Zap className="w-3.5 h-3.5 fill-current" />
+                        {isGreen ? 'KOYAMBEDU & HOSUR MORNING HARVEST' : isPink ? '100% CARBIDE-FREE FRUITS' : 'CHENNAI DAILY FRESH · EXPRESS'}
+                      </span>
+                      <h1 className="mt-3 text-2xl sm:text-4xl lg:text-5xl font-extrabold tracking-tight leading-tight">
+                        {b.title}
+                      </h1>
+                      {isGreen && (
+                        <p className="mt-2 inline-block px-3.5 py-1 rounded-xl bg-amber-300 text-gray-900 font-extrabold text-xs sm:text-base">
+                          6:00 AM – 10:00 PM Daily
+                        </p>
+                      )}
+                      {isPink && (
+                        <p className="mt-2 inline-block px-3.5 py-1 rounded-xl bg-white/20 text-amber-200 font-extrabold text-xs sm:text-base">
+                          Up to 30% OFF Today
+                        </p>
+                      )}
+                      {b.subtitle && (
+                        <p className="mt-3 text-xs sm:text-sm text-white/90 leading-relaxed max-w-lg">
+                          {b.subtitle}
+                        </p>
+                      )}
+                      <div className="mt-5 flex flex-wrap justify-center sm:justify-start gap-3">
+                        <span className="inline-flex items-center gap-1.5 px-5 py-2.5 bg-brand-500 hover:bg-brand-600 text-white text-xs sm:text-sm font-bold rounded-xl shadow">
+                          {b.button_text || 'Order Now'} <ArrowRight className="w-4 h-4" />
+                        </span>
+                      </div>
+                    </div>
+                    {!imgSrc && isPurple && bg.toUpperCase() === '#3B007A' && (
+                      <div className="flex-shrink-0 relative z-10">
+                        <div className="w-32 h-32 sm:w-44 sm:h-44 lg:w-52 lg:h-52 rounded-full p-1.5 bg-gradient-to-br from-emerald-300 via-amber-300 to-emerald-500 shadow-2xl">
+                          <img
+                            src="/images/chennai-daily-fresh-logo.jpg"
+                            alt="Chennai Daily Fresh"
+                            width={208}
+                            height={208}
+                            {...({ fetchpriority: 'high' } as any)}
+                            className="w-full h-full rounded-full object-cover"
+                          />
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                )
+              })()
             ) : !bannersLoaded ? (
               <div className="min-h-[200px] sm:min-h-[260px] lg:aspect-[2.6/1] bg-gradient-to-r from-[#3B007A] via-[#5B11A8] to-[#7C22CE] animate-pulse" />
             ) : (
