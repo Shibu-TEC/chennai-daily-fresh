@@ -406,16 +406,19 @@ export default function Home() {
                 onClick={() => banners[slideIdx]?.link_url && (window.location.href = banners[slideIdx].link_url)}
               >
                 {banners[slideIdx]?.image && (
-                  <img
-                    src={
-                      banners[slideIdx].image.startsWith('/')
-                        ? banners[slideIdx].image
-                        : `/uploads/banners/${banners[slideIdx].image}`
-                    }
-                    alt={banners[slideIdx].title}
-                    className="absolute inset-0 w-full h-full object-cover opacity-35"
-                    onError={(e: any) => { e.target.style.display = 'none' }}
-                  />
+                  <>
+                    <img
+                      src={
+                        banners[slideIdx].image.startsWith('/')
+                          ? banners[slideIdx].image
+                          : `/uploads/banners/${banners[slideIdx].image}`
+                      }
+                      alt={banners[slideIdx].title}
+                      className="absolute inset-0 w-full h-full object-cover"
+                      onError={(e: any) => { e.target.style.display = 'none' }}
+                    />
+                    <div className="absolute inset-0 bg-gradient-to-r from-black/80 via-black/50 to-black/15" />
+                  </>
                 )}
                 <div className="relative z-10 p-6 sm:p-10 lg:p-14 max-w-2xl">
                   <span className="inline-block px-3 py-1 rounded-full bg-white/15 text-[11px] font-bold text-emerald-300 uppercase tracking-wider">
