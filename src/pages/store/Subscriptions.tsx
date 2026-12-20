@@ -1,8 +1,9 @@
 import { usePageMeta } from '../../hooks/usePageMeta'
 import { useState, useEffect, useRef } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { Crown, Check, Truck, Clock, Shield, Star, Milk, Pause, Play, X, CalendarDays, Upload, MapPin } from 'lucide-react'
+import { Crown, Check, Truck, Clock, Shield, Star, Milk, Pause, Play, X, CalendarDays, Upload, MapPin, ShoppingBag, Sparkles } from 'lucide-react'
 import { useAuth } from '../../context/AuthContext'
+import { useCart } from '../../context/CartContext'
 
 const req = async (m: string, p: string, b?: any) => {
   const r = await fetch('/api' + p, { method: m, credentials: 'include', headers: { 'Content-Type': 'application/json' }, body: b ? JSON.stringify(b) : undefined })
@@ -78,6 +79,7 @@ function PlanCard({ plan, currentPlan, pendingSub, onSubscribe }: { plan: any; c
 export default function Subscriptions() {
   usePageMeta('Subscription Plans | Chennai Daily Fresh', 'Save every week with our subscription plans, delivered in 15 minutes.', '/subscriptions')
   const { user } = useAuth()
+  const { addItem } = useCart()
   const navigate = useNavigate()
   const fileRef = useRef<HTMLInputElement>(null)
   const milkFileRef = useRef<HTMLInputElement>(null)
@@ -141,13 +143,21 @@ export default function Subscriptions() {
     if (!checkoutPlan) return
     setSubscribingPlan(true)
     try {
-      if (pendingSub) {
-        await req('DELETE', '/subscriptions/my-pending')
-      }
-      await req('POST', '/subscriptions/subscribe', { plan_id: checkoutPlan.plan.id, payment_method: 'upi' })
+      const plan = checkoutPlan.plan
+      const finalPrice = checkoutPlan.upgradePricing
+        ? Number(checkoutPlan.upgradePricing.amount_to_pay)
+        : Number(plan.price)
+      addItem({
+        id: -2000 - Number(plan.id),
+        subscription_plan_id: Number(plan.id),
+        name: `${plan.name} Membership (${plan.duration_months} month${plan.duration_months > 1 ? 's' : ''})`,
+        price: finalPrice,
+        base_price_value: Number(plan.price),
+        image_url: '/images/chennai-daily-fresh-logo.jpg',
+        unit: 'plan',
+      }, 1)
       setCheckoutPlan(null)
-      await load()
-      window.scrollTo({ top: 0, behavior: 'smooth' })
+      navigate('/cart')
     } catch (e: any) { alert(e.message) }
     setSubscribingPlan(false)
   }
@@ -270,6 +280,37 @@ export default function Subscriptions() {
           <Milk className="w-4 h-4 inline mr-1" />Fresh Produce Box Delivery</button><button onClick={() => navigate('/packages')} className="pb-3 px-1 text-sm font-semibold border-b-2 border-transparent text-gray-500 hover:text-brand-600 transition-all">📦 Package Deals
         </button>
       </div>
+
+      {/* Best Explanation Box for Premium Plans */}
+      {tab === 'plans' && (
+        <div className="mx-5 mt-4 p-4 rounded-2xl bg-gradient-to-br from-rose-50 via-amber-50/60 to-white border border-rose-100">
+          <div className="flex items-start gap-3">
+            <div className="w-10 h-10 rounded-xl bg-brand-500 text-white flex items-center justify-center shrink-0 shadow-sm">
+              <Sparkles className="w-5 h-5" />
+            </div>
+            <div className="flex-1">
+              <h2 className="text-sm font-bold text-gray-900">Why Join Chennai Daily Fresh Membership?</h2>
+              <p className="text-xs text-gray-600 mt-0.5 leading-relaxed">
+                Pick a plan below, review your benefits, and checkout in seconds via <strong>Cash on Delivery or UPI</strong> — no auto-renewal traps.
+              </p>
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 mt-3 text-[11px]">
+                <div className="p-2 rounded-xl bg-white/90 border border-rose-100">
+                  <p className="font-bold text-brand-600">💰 Save 5%–15% Always</p>
+                  <p className="text-gray-500 mt-0.5">Instant discount applied on every veggies &amp; fruits order.</p>
+                </div>
+                <div className="p-2 rounded-xl bg-white/90 border border-rose-100">
+                  <p className="font-bold text-brand-600">🚚 Free 15-Min Delivery</p>
+                  <p className="text-gray-500 mt-0.5">Zero delivery fee on every order with Gold &amp; Platinum.</p>
+                </div>
+                <div className="p-2 rounded-xl bg-white/90 border border-rose-100">
+                  <p className="font-bold text-brand-600">🔄 Upgrade Anytime</p>
+                  <p className="text-gray-500 mt-0.5">Unused days are credited automatically when you upgrade.</p>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Current subscription badge */}
       {currentSub && tab === 'plans' && (
@@ -586,25 +627,21 @@ export default function Subscriptions() {
                 {checkoutPlan.plan.early_access && <p className="flex items-center gap-2"><Star className="w-4 h-4 text-emerald-500 shrink-0" /> Early access to new products</p>}
               </div>
 
-              {pendingSub && (
-                <div className="p-3 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-800">
-                  Switching will replace your pending <strong>{pendingSub.plan_name}</strong> request.
-                </div>
-              )}
-
-              {(paySettings.upi_id || paySettings.payment_qr_code) && (
-                <div className="p-3 rounded-xl bg-gray-50 border border-gray-200 text-xs text-gray-600">
-                  Pay via UPI to <strong className="text-navy-900">{paySettings.upi_id}</strong>{paySettings.upi_name ? ` (${paySettings.upi_name})` : ''} and upload your payment screenshot in the next step.
-                </div>
-              )}
+              <div className="p-3 rounded-xl bg-blue-50 border border-blue-100 text-xs text-blue-900 space-y-1">
+                <p className="font-bold">How it works</p>
+                <p>• Choose <strong>Cash on Delivery</strong> or <strong>UPI Payment</strong> on the checkout page.</p>
+                <p>• Your {checkoutPlan.plan.discount_percentage}% member discount applies automatically once activated.</p>
+                <p>• One-time payment for {checkoutPlan.plan.duration_months} month{checkoutPlan.plan.duration_months > 1 ? 's' : ''} — no auto-debit.</p>
+              </div>
 
               <div className="flex gap-2 pt-1">
                 <button onClick={() => setCheckoutPlan(null)} className="flex-1 py-3 rounded-xl border border-gray-200 text-sm font-semibold text-gray-600 hover:bg-gray-50">
                   Cancel
                 </button>
                 <button onClick={confirmSubscribe} disabled={subscribingPlan}
-                  className="flex-[2] py-3 rounded-xl bg-brand-500 text-white text-sm font-bold hover:bg-brand-600 disabled:opacity-50">
-                  {subscribingPlan ? 'Processing...' : pendingSub ? 'Switch & Proceed to Pay' : 'Confirm & Proceed to Pay'}
+                  className="flex-[2] py-3 rounded-xl bg-brand-500 text-white text-sm font-bold hover:bg-brand-600 disabled:opacity-50 flex items-center justify-center gap-2">
+                  <ShoppingBag className="w-4 h-4" />
+                  {subscribingPlan ? 'Adding...' : 'Add & Checkout'}
                 </button>
               </div>
             </div>

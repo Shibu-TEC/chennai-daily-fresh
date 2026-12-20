@@ -394,7 +394,7 @@ export default function Cart() {
         method: 'POST', credentials: 'include',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          items: items.map((i: any) => ({ product_id: i.id > 0 ? i.id : null, package_id: i.package_id || null, name: i.name, qty: i.qty, price: i.price, sku_id: null })),
+          items: items.map((i: any) => ({ product_id: i.id > 0 ? i.id : null, package_id: i.package_id || null, subscription_plan_id: i.subscription_plan_id || null, name: i.name, qty: i.qty, price: i.price, sku_id: null })),
           total_amount: total.toFixed(2),
           subtotal: subtotal.toFixed(2),
           promo_code: promoResult?.valid ? promoInput.toUpperCase() : '',

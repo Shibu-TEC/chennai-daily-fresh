@@ -281,6 +281,20 @@ router.post('/', auth, async (req: Request, res: Response) => {
             [(req as any).user.id, item.package_id, item.price * item.qty]
           ).catch(() => {})
         }
+        if (item.subscription_plan_id) {
+          const { rows: [sp] } = await query('SELECT * FROM subscription_plans WHERE id=$1', [item.subscription_plan_id]).catch(() => ({ rows: [] as any[] }))
+          const dur = sp?.duration_months || 1
+          await dualWrite(`DELETE FROM customer_subscriptions WHERE customer_id=$1 AND status='pending'`, [(req as any).user.id]).catch(() => {})
+          await dualWrite(
+            `UPDATE customer_subscriptions SET status='upgraded', updated_at=NOW() WHERE customer_id=$1 AND status='active' AND plan_id <> $2`,
+            [(req as any).user.id, item.subscription_plan_id]
+          ).catch(() => {})
+          await dualWrite(
+            `INSERT INTO customer_subscriptions (customer_id, plan_id, start_date, end_date, status, amount_paid, payment_method, payment_reference, payment_status, admin_notes)
+             VALUES ($1, $2, NOW(), NOW() + INTERVAL '1 month' * $3, 'pending', $4, $5, $6, 'pending', $7)`,
+            [(req as any).user.id, item.subscription_plan_id, dur, item.price * item.qty, payment_method || 'cod', order.order_number || '', `Order #${order.order_number}`]
+          ).catch(() => {})
+        }
         continue
       }
       let skuId = item.sku_id
