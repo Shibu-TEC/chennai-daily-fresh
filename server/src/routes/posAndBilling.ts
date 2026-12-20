@@ -278,13 +278,15 @@ router.post('/sync-offline', auth, async (req: Request, res: Response) => {
 // ── Billing ───────────────────────────────────────────────────────────────────
 router.get('/bills', auth, async (req: Request, res: Response) => {
   try {
-    const { search = '', page = 1, page_size = 50 } = req.query as any
+    const { search = '', today = '', page = 1, page_size = 50 } = req.query as any
     const offset = (page - 1) * page_size
     let sql = 'SELECT * FROM billing_bills WHERE 1=1'
     const params: any[] = []
+    if (today === '1' || today === 'true') {
+      sql += " AND created_at >= CURRENT_DATE"
+    }
     if (search) {
       params.push(`%${search}%`)
-      // Fix: use $${params.length} not hardcoded $1
       sql += ` AND (bill_number ILIKE $${params.length} OR customer_name ILIKE $${params.length} OR customer_phone ILIKE $${params.length})`
     }
     sql += ` ORDER BY created_at DESC LIMIT $${params.length + 1} OFFSET $${params.length + 2}`
@@ -433,6 +435,54 @@ router.post('/bills/:id/return', auth, async (req: Request, res: Response) => {
     await dualWrite('UPDATE billing_bills SET status=$1, updated_at=NOW() WHERE id=$2', ['returned', req.params.id])
 
     res.json({ ok: true, message: 'Bill returned. Stock restored.' })
+  } catch (e: any) { res.status(500).json({ error: e.message }) }
+})
+
+// ── Edit / Update an Existing Bill (restores old stock, deducts new stock) ───
+router.put('/bills/:id', auth, async (req: Request, res: Response) => {
+  try {
+    const { rows: [bill] } = await query('SELECT * FROM billing_bills WHERE id=$1', [req.params.id])
+    if (!bill) return res.status(404).json({ error: 'Bill not found' })
+    if (bill.status === 'returned') return res.status(400).json({ error: 'Cannot edit a returned bill' })
+
+    const { customer_name = '', customer_phone = '', customer_email = '', payment_method = 'cash', discount = 0, items = [] } = req.body
+    if (!Array.isArray(items) || !items.length) return res.status(400).json({ error: 'Cart is empty' })
+
+    // Restore stock for old items
+    const { rows: oldItems } = await query('SELECT * FROM billing_bill_items WHERE bill_id=$1', [req.params.id])
+    for (const oi of oldItems) {
+      await dualWrite(
+        'UPDATE products SET stock_kg = stock_kg + $1, total_sold = GREATEST(COALESCE(total_sold,0) - $1, 0), updated_at=NOW() WHERE id=$2',
+        [oi.quantity, oi.product_id]
+      ).catch(() => {})
+    }
+    await dualWrite('DELETE FROM billing_bill_items WHERE bill_id=$1', [req.params.id])
+
+    const subtotal = items.reduce((s: number, i: any) => s + Number(i.unit_price) * Number(i.quantity), 0)
+    const disc = Number(discount || 0)
+    const total = Math.max(subtotal - disc, 0)
+
+    const { rows: [updated] } = await dualWrite(
+      `UPDATE billing_bills SET customer_name=$1, customer_phone=$2, customer_email=$3,
+       subtotal=$4, discount=$5, total=$6, payment_method=$7, updated_at=NOW()
+       WHERE id=$8 RETURNING *`,
+      [customer_name, customer_phone, customer_email, subtotal.toFixed(2), disc.toFixed(2), total.toFixed(2), payment_method, req.params.id]
+    )
+
+    for (const item of items) {
+      const lineTotal = Number(item.unit_price) * Number(item.quantity)
+      await dualWrite(
+        `INSERT INTO billing_bill_items (bill_id, product_id, product_name, quantity, unit_price, line_total)
+         VALUES ($1,$2,$3,$4,$5,$6)`,
+        [req.params.id, item.product_id, item.product_name, item.quantity, item.unit_price, lineTotal.toFixed(2)]
+      )
+      await dualWrite(
+        'UPDATE products SET stock_kg = GREATEST(stock_kg - $1, 0), total_sold = COALESCE(total_sold,0) + $1, updated_at=NOW() WHERE id=$2',
+        [item.quantity, item.product_id]
+      ).catch(() => {})
+    }
+
+    res.json({ success: true, bill: updated })
   } catch (e: any) { res.status(500).json({ error: e.message }) }
 })
 

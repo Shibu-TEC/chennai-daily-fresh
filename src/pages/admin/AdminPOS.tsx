@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef, useCallback } from 'react'
 import { Link, useLocation } from 'react-router-dom'
-import { Search, Plus, Minus, Trash2, ShoppingCart, X, ChevronRight, CheckCircle, Printer, PauseCircle, RotateCcw, BarChart2, ArrowLeft, MoreVertical, Wifi, WifiOff, RefreshCw, CloudOff, FileText, Banknote, Users, ExternalLink, LogOut, Lock, Download } from 'lucide-react'
+import { Search, Plus, Minus, Trash2, ShoppingCart, X, ChevronRight, CheckCircle, Printer, PauseCircle, RotateCcw, BarChart2, ArrowLeft, MoreVertical, Wifi, WifiOff, RefreshCw, CloudOff, FileText, Banknote, Users, ExternalLink, LogOut, Lock, Download, Clock, Edit2 } from 'lucide-react'
 import { useAuth } from '../../context/AuthContext'
 
 const LS_PRODUCTS = 'cdf_pos_products_cache'
@@ -222,6 +222,11 @@ export default function AdminPOS() {
   const [lastDiscount, setLastDiscount] = useState(0)
   const [lastPayMethod, setLastPayMethod] = useState('cash')
   const [showCodesModal, setShowCodesModal] = useState(false)
+  const [showHistory, setShowHistory] = useState(false)
+  const [todayBills, setTodayBills] = useState<any[]>([])
+  const [historyLoading, setHistoryLoading] = useState(false)
+  const [historySearch, setHistorySearch] = useState('')
+  const [editingBill, setEditingBill] = useState<{ id: number; bill_number: string } | null>(null)
   const searchInputRef = useRef<HTMLInputElement | null>(null)
   const barcodeRef = useRef<any>(null)
   const barcodeInput = useRef('')
@@ -446,6 +451,85 @@ export default function AdminPOS() {
     }
   }
 
+  const loadTodayHistory = async () => {
+    setShowHistory(true)
+    setShowActionsMenu(false)
+    setHistoryLoading(true)
+    try {
+      const r: any = await req('GET', '/pos/bills?today=1&page_size=100')
+      const serverBills = Array.isArray(r?.results) ? r.results : []
+      const pendingOffline = offlineQueue.map((b: any) => ({ ...b, id: b.bill_number, status: 'offline', offline: true }))
+      setTodayBills([...pendingOffline, ...serverBills])
+    } catch {
+      const pendingOffline = offlineQueue.map((b: any) => ({ ...b, id: b.bill_number, status: 'offline', offline: true }))
+      setTodayBills(pendingOffline)
+    } finally {
+      setHistoryLoading(false)
+    }
+  }
+
+  const loadBillForEdit = async (b: any) => {
+    if (b.offline || b.status === 'returned') return
+    try {
+      const full: any = await req('GET', `/pos/bills/${b.id}`)
+      const loadedItems = (full.items || []).map((i: any) => ({
+        product_id: i.product_id,
+        product_name: i.product_name || 'Item',
+        quantity: Number(i.quantity),
+        unit_price: Number(i.unit_price),
+        line_total: Number(i.unit_price) * Number(i.quantity),
+        unit: i.unit || 'kg',
+      }))
+      setCart(calcCart(loadedItems))
+      setCustomerName(full.customer_name || '')
+      setCustomerPhone(full.customer_phone || '')
+      setCustomerEmail(full.customer_email || '')
+      setCustomerFound(Boolean(full.customer_name || full.customer_phone))
+      setPayMethod(full.payment_method || 'cash')
+      setDiscount(Number(full.discount || 0) > 0 ? String(full.discount) : '')
+      setEditingBill({ id: full.id, bill_number: full.bill_number })
+      setShowHistory(false)
+      setMobileView('cart')
+    } catch (e: any) {
+      alert(e?.message || 'Could not load bill for editing')
+    }
+  }
+
+  const reprintHistoryBill = async (b: any) => {
+    try {
+      if (b.offline) {
+        printBill(b, b.items || [], b.customer_name || '', b.customer_phone || '', b.payment_method || 'cash', Number(b.discount || 0))
+        return
+      }
+      const full: any = await req('GET', `/pos/bills/${b.id}`)
+      const items = (full.items || []).map((i: any) => ({
+        product_id: i.product_id,
+        product_name: i.product_name || 'Item',
+        quantity: Number(i.quantity),
+        unit_price: Number(i.unit_price),
+      }))
+      printBill(full, items, full.customer_name || '', full.customer_phone || '', full.payment_method || 'cash', Number(full.discount || 0))
+    } catch {
+      alert('Failed to load bill for printing')
+    }
+  }
+
+  const returnHistoryBill = async (b: any) => {
+    if (b.offline || b.status === 'returned') return
+    if (!confirm(`Return bill ${b.bill_number} (₹${Number(b.total).toFixed(2)}) and restore stock?`)) return
+    try {
+      const r: any = await req('POST', `/pos/bills/${b.id}/return`)
+      if (r.ok) {
+        setTodayBills(prev => prev.map(x => x.id === b.id ? { ...x, status: 'returned' } : x))
+        loadProducts(activeCat, search)
+      } else {
+        alert(r.error || 'Return failed')
+      }
+    } catch (e: any) {
+      alert(e?.message || 'Return failed')
+    }
+  }
+
   useEffect(() => {
     if (step !== 'billing') return
     const handler = (e: KeyboardEvent) => {
@@ -456,6 +540,7 @@ export default function AdminPOS() {
       if (e.key === 'F6') { e.preventDefault(); parkBill() }
       if (e.key === 'F7') { e.preventDefault(); loadParked(); setShowParked(true) }
       if (e.key === 'F8') { e.preventDefault(); loadDaySummary() }
+      if (e.key === 'F9') { e.preventDefault(); loadTodayHistory() }
       if (e.key === 'Escape') {
         e.preventDefault()
         setCheckoutOpen(false)
@@ -463,6 +548,7 @@ export default function AdminPOS() {
         setShowDaySummary(false)
         setShowReturnModal(false)
         setShowCodesModal(false)
+        setShowHistory(false)
         setShowCustomerModal(false)
         setWeightProduct(null)
         setShowActionsMenu(false)
@@ -540,13 +626,16 @@ export default function AdminPOS() {
     try {
       if (!navigator.onLine) throw new Error('offline')
       const r: any = await Promise.race([
-        req('POST', '/pos/checkout', payload),
+        editingBill
+          ? req('PUT', `/pos/bills/${editingBill.id}`, payload)
+          : req('POST', '/pos/checkout', payload),
         new Promise((_, reject) => setTimeout(() => reject(new Error('Server did not respond')), 8000)),
       ])
       if (r.success) {
         setCompletedBill({ bill: { ...r.bill, customer_name: customerName, customer_phone: customerPhone, customer_email: customerEmail }, items: [...cart.items] })
         setLastDiscount(disc); setLastPayMethod(payMethod)
         setCart(calcCart([]))
+        setEditingBill(null)
         setCheckoutOpen(false); setDiscount(''); setCashGiven('')
         setCustomerPhone(''); setCustomerName(''); setCustomerEmail(''); setCustomerFound(null)
         setMobileView('products')
@@ -968,6 +1057,11 @@ export default function AdminPOS() {
               className="flex items-center gap-1 px-2.5 py-1.5 bg-white/15 hover:bg-white/25 text-white text-[11px] font-bold rounded-lg active:scale-95 transition-colors">
               <BarChart2 className="w-3.5 h-3.5" /> Summary
             </button>
+            <button onClick={loadTodayHistory}
+              title="Today's Bills History (F9)"
+              className="flex items-center gap-1 px-2.5 py-1.5 bg-white/15 hover:bg-white/25 text-white text-[11px] font-bold rounded-lg active:scale-95 transition-colors">
+              <Clock className="w-3.5 h-3.5" /> History
+            </button>
             <button onClick={() => setShowReturnModal(true)}
               className="flex items-center gap-1 px-2.5 py-1.5 bg-red-500 hover:bg-red-400 text-white text-[11px] font-bold rounded-lg active:scale-95 transition-colors">
               <RotateCcw className="w-3.5 h-3.5" /> Return
@@ -992,6 +1086,20 @@ export default function AdminPOS() {
           )}
         </div>
       </div>
+
+      {/* ── Editing Existing Bill Banner ── */}
+      {editingBill && (
+        <div className="bg-indigo-50 border-b border-indigo-200 px-3 py-1.5 text-xs font-semibold text-indigo-900 flex items-center justify-between gap-2">
+          <span>✏️ Editing Bill <span className="font-mono font-bold">{editingBill.bill_number}</span> — adjust items and click Checkout to save</span>
+          <button
+            type="button"
+            onClick={() => { setEditingBill(null); setCart(calcCart([])); setCustomerPhone(''); setCustomerName(''); setCustomerEmail(''); setDiscount('') }}
+            className="text-red-600 font-bold underline flex-shrink-0"
+          >
+            Cancel Edit
+          </button>
+        </div>
+      )}
 
       {/* ── Sync / Offline Notice Banner ── */}
       {syncNotice && (
@@ -1314,6 +1422,16 @@ export default function AdminPOS() {
               <div>
                 <p className="font-bold text-gray-900">Day Summary</p>
                 <p className="text-xs text-gray-500">Today's sales overview</p>
+              </div>
+            </button>
+            <button onClick={loadTodayHistory}
+              className="w-full flex items-center gap-4 px-4 py-4 bg-indigo-50 border border-indigo-200 rounded-2xl text-left active:scale-[0.98]">
+              <div className="w-10 h-10 bg-indigo-600 rounded-xl flex items-center justify-center flex-shrink-0">
+                <Clock className="w-5 h-5 text-white" />
+              </div>
+              <div>
+                <p className="font-bold text-gray-900">Today's Bills History</p>
+                <p className="text-xs text-gray-500">View, print, edit or return today's bills</p>
               </div>
             </button>
             <button onClick={() => { setShowReturnModal(true); setShowActionsMenu(false) }}
@@ -1719,6 +1837,86 @@ export default function AdminPOS() {
                   ))}
                 </div>
               </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Today's Billed History Modal (F9) */}
+      {showHistory && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-3" onClick={() => setShowHistory(false)}>
+          <div className="bg-white rounded-2xl w-full max-w-2xl p-4 sm:p-5 max-h-[88vh] flex flex-col" onClick={e => e.stopPropagation()}>
+            <div className="flex items-center justify-between mb-3">
+              <div>
+                <h3 className="font-bold text-gray-900 flex items-center gap-2"><Clock className="w-4 h-4 text-brand-600" /> Today's Billed History</h3>
+                <p className="text-[11px] text-gray-500">Print, edit items, or return any bill from today</p>
+              </div>
+              <button onClick={() => setShowHistory(false)} className="p-1.5 rounded-lg hover:bg-gray-100"><X className="w-5 h-5 text-gray-400" /></button>
+            </div>
+            <div className="relative mb-3">
+              <Search className="w-4 h-4 text-gray-400 absolute left-3 top-1/2 -translate-y-1/2" />
+              <input
+                value={historySearch}
+                onChange={e => setHistorySearch(e.target.value)}
+                placeholder="Search by Bill #, customer name, or phone..."
+                className="w-full pl-9 pr-3 py-2 border border-gray-200 rounded-xl text-xs focus:border-brand-500 outline-none"
+              />
+            </div>
+            <div className="overflow-y-auto flex-1 space-y-2">
+              {historyLoading ? (
+                <p className="text-center text-gray-400 py-10 text-sm">Loading today's bills...</p>
+              ) : (() => {
+                const q = historySearch.trim().toLowerCase()
+                const list = q
+                  ? todayBills.filter((b: any) =>
+                      String(b.bill_number || '').toLowerCase().includes(q) ||
+                      String(b.customer_name || '').toLowerCase().includes(q) ||
+                      String(b.customer_phone || '').toLowerCase().includes(q)
+                    )
+                  : todayBills
+                if (!list.length) return <p className="text-center text-gray-400 py-10 text-sm">No bills found for today</p>
+                return list.map((b: any) => (
+                  <div key={b.id || b.bill_number} className="p-3 bg-gray-50 border border-gray-200 rounded-xl flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <span className="font-mono text-xs font-extrabold text-gray-900">{b.bill_number}</span>
+                        <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full uppercase ${
+                          b.status === 'returned' ? 'bg-red-100 text-red-700' :
+                          b.offline ? 'bg-amber-100 text-amber-800' :
+                          'bg-emerald-100 text-emerald-700'
+                        }`}>
+                          {b.offline ? 'Offline' : b.status || 'completed'}
+                        </span>
+                        <span className="text-[10px] font-semibold px-2 py-0.5 rounded bg-white border border-gray-200 text-gray-600 uppercase">{b.payment_method || 'cash'}</span>
+                      </div>
+                      <p className="text-xs text-gray-600 mt-1">
+                        {b.customer_name || 'Walk-in'}{b.customer_phone ? ` · ${b.customer_phone}` : ''}
+                        {' · '}
+                        <span className="text-gray-400">{b.created_at ? new Date(b.created_at).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' }) : ''}</span>
+                      </p>
+                    </div>
+                    <div className="flex items-center justify-between sm:justify-end gap-2 flex-shrink-0">
+                      <span className="text-sm font-extrabold text-gray-900 mr-1">₹{Number(b.total || 0).toFixed(2)}</span>
+                      <button type="button" onClick={() => reprintHistoryBill(b)} title="Print Receipt"
+                        className="inline-flex items-center gap-1 px-2.5 py-1.5 bg-white border border-gray-200 hover:bg-gray-100 text-gray-700 text-[11px] font-bold rounded-lg">
+                        <Printer className="w-3.5 h-3.5" /> Print
+                      </button>
+                      {!b.offline && b.status !== 'returned' && (
+                        <>
+                          <button type="button" onClick={() => loadBillForEdit(b)} title="Edit Bill in Cart"
+                            className="inline-flex items-center gap-1 px-2.5 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white text-[11px] font-bold rounded-lg">
+                            <Edit2 className="w-3.5 h-3.5" /> Edit
+                          </button>
+                          <button type="button" onClick={() => returnHistoryBill(b)} title="Return Bill & Restore Stock"
+                            className="inline-flex items-center gap-1 px-2.5 py-1.5 bg-red-500 hover:bg-red-600 text-white text-[11px] font-bold rounded-lg">
+                            <RotateCcw className="w-3.5 h-3.5" /> Return
+                          </button>
+                        </>
+                      )}
+                    </div>
+                  </div>
+                ))
+              })()}
             </div>
           </div>
         </div>
