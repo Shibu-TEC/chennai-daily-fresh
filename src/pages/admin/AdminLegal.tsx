@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react'
+import RichEditor from '../../components/RichEditor'
 
 const req = (m: any, p: any, b?: any) => fetch('/api' + p, {
   method: m, credentials: 'include',
@@ -85,8 +86,8 @@ export default function AdminLegal() {
               <div className="form-group"><label>Slug *</label><input value={form.slug} onChange={(e: any) => f('slug', e.target.value.toLowerCase().replace(/\s+/g, '-'))} required placeholder="e.g. privacy-policy" /></div>
               <div className="form-group"><label>Meta Description</label><input value={form.meta_description} onChange={(e: any) => f('meta_description', e.target.value)} /></div>
               <div className="form-group">
-                <label>Content (HTML allowed)</label>
-                <textarea value={form.content} onChange={(e: any) => f('content', e.target.value)} rows={12} style={{ fontFamily: 'monospace', fontSize: '0.82rem' }} required />
+                <label>Content</label>
+                <RichEditor value={form.content} onChange={(v: any) => f('content', v)} placeholder="Write legal policy content..." />
               </div>
               <label style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: '0.85rem', cursor: 'pointer' }}>
                 <input type="checkbox" checked={form.is_published} onChange={(e: any) => f('is_published', e.target.checked)} /> Published

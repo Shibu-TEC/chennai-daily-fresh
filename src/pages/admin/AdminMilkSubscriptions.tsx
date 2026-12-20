@@ -399,7 +399,7 @@ export default function AdminMilkSubscriptions() {
                 </div>
               </div>
               <div className="form-group">
-                <label>Quantity Options (ml)</label>
+                <label>Quantity Options (g)</label>
                 <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
                   {[250, 500, 1000, 2000].map(q => (
                     <label key={q} style={{ display: 'flex', alignItems: 'center', gap: 4, fontSize: '0.82rem', cursor: 'pointer' }}>

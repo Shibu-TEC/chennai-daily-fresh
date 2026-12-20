@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Package, Plus, Pencil, Trash2, Star, Search } from 'lucide-react'
 import { getCategories, createProduct, updateProduct, deleteProduct } from '../../services/api'
+import RichEditor from '../../components/RichEditor'
 
 const BASE = '/api'
 
@@ -243,7 +244,7 @@ export default function AdminProducts() {
               </div>
               <div className="form-group" style={{ gridColumn: '1/-1' }}>
                 <label>Description</label>
-                <textarea value={form.description} onChange={(e: any) => f('description', e.target.value)} rows={3} />
+                <RichEditor value={form.description} onChange={(v: any) => f('description', v)} placeholder="Product description, freshness & storage tips..." />
               </div>
               <div className="form-group" style={{ gridColumn: '1/-1' }}>
                 <label>Images</label>
