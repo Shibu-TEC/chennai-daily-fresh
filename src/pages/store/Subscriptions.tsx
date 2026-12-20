@@ -96,6 +96,9 @@ export default function Subscriptions() {
   const [paySettings, setPaySettings] = useState<any>({})
   const [uploadingMilkId, setUploadingMilkId] = useState<number | null>(null)
   const [locating, setLocating] = useState(false)
+  const [checkoutPlan, setCheckoutPlan] = useState<{ plan: any; upgradePricing?: any } | null>(null)
+  const [subscribingPlan, setSubscribingPlan] = useState(false)
+  const [cancellingPending, setCancellingPending] = useState(false)
 
   useEffect(() => { load() }, [])
 
@@ -122,34 +125,41 @@ export default function Subscriptions() {
 
   const handleSubscribe = async (planId: number) => {
     if (!user) { navigate('/login'); return }
-    if (pendingSub) { alert('You already have a pending subscription. Please upload payment proof.'); return }
+    const plan = plans.find((p: any) => p.id === planId)
+    if (!plan) return
 
-    // If user has an active plan, this is an upgrade — fetch pro-rated pricing
+    let upgradePricing: any = null
     if (currentSub && currentSub.plan_id !== planId) {
       try {
-        const pricing = await req('GET', `/subscriptions/upgrade-price/${planId}`)
-        const msg = `Upgrade from ${pricing.current_plan} to ${pricing.new_plan}?\n\n` +
-          `• Days used on current plan: ${pricing.used_days} of ${pricing.total_days}\n` +
-          `• Remaining value (credit): ₹${pricing.credit}\n` +
-          `• New plan price: ₹${pricing.new_plan_price}\n` +
-          `• Amount to pay: ₹${pricing.amount_to_pay}\n\n` +
-          `You'll need to pay ₹${pricing.amount_to_pay} via UPI and upload proof.`
-        if (!confirm(msg)) return
+        upgradePricing = await req('GET', `/subscriptions/upgrade-price/${planId}`)
       } catch (e: any) { alert(e.message); return }
-    } else if (!currentSub) {
-      const confirmed = confirm('Subscribe to this plan? You will need to pay via UPI/QR and upload payment proof.')
-      if (!confirmed) return
     }
+    setCheckoutPlan({ plan, upgradePricing })
+  }
 
+  const confirmSubscribe = async () => {
+    if (!checkoutPlan) return
+    setSubscribingPlan(true)
     try {
-      const res = await req('POST', '/subscriptions/subscribe', { plan_id: planId, payment_method: 'upi' })
-      if (res.upgrade) {
-        alert(`✓ Upgraded! Credit ₹${res.credit} applied.\nAmount to pay: ₹${res.amount_to_pay}.\nPlease upload payment proof below.`)
-      } else {
-        alert('✓ Subscription created! Please upload payment screenshot below to activate.')
+      if (pendingSub) {
+        await req('DELETE', '/subscriptions/my-pending')
       }
-      load()
+      await req('POST', '/subscriptions/subscribe', { plan_id: checkoutPlan.plan.id, payment_method: 'upi' })
+      setCheckoutPlan(null)
+      await load()
+      window.scrollTo({ top: 0, behavior: 'smooth' })
     } catch (e: any) { alert(e.message) }
+    setSubscribingPlan(false)
+  }
+
+  const cancelPendingSub = async () => {
+    setCancellingPending(true)
+    try {
+      await req('DELETE', '/subscriptions/my-pending')
+      setPendingSub(null)
+      await load()
+    } catch (e: any) { alert(e.message) }
+    setCancellingPending(false)
   }
 
   const uploadSubProof = async (file: File | undefined) => {
@@ -290,9 +300,15 @@ export default function Subscriptions() {
               <p className="text-xs text-amber-600 font-semibold">⏳ Pending Payment</p>
               <p className="text-base font-bold text-amber-800">{pendingSub.plan_name} — ₹{pendingSub.price}</p>
             </div>
-            <span className={`px-2 py-0.5 text-[10px] font-bold rounded-full ${pendingSub.payment_status === 'pending_verification' ? 'bg-blue-100 text-blue-700' : 'bg-amber-100 text-amber-700'}`}>
-              {pendingSub.payment_status === 'pending_verification' ? 'UNDER REVIEW' : 'PAY NOW'}
-            </span>
+            <div className="flex items-center gap-2">
+              <span className={`px-2 py-0.5 text-[10px] font-bold rounded-full ${pendingSub.payment_status === 'pending_verification' ? 'bg-blue-100 text-blue-700' : 'bg-amber-100 text-amber-700'}`}>
+                {pendingSub.payment_status === 'pending_verification' ? 'UNDER REVIEW' : 'PAY NOW'}
+              </span>
+              <button onClick={cancelPendingSub} disabled={cancellingPending}
+                className="px-2.5 py-0.5 text-[10px] font-bold rounded-full bg-white border border-amber-300 text-amber-800 hover:bg-amber-100 disabled:opacity-50">
+                {cancellingPending ? 'Cancelling...' : 'Cancel / Switch'}
+              </button>
+            </div>
           </div>
 
           {pendingSub.payment_status !== 'pending_verification' && (
@@ -530,6 +546,69 @@ export default function Subscriptions() {
               </form>
             </div>
           )}
+        </div>
+      )}
+
+      {/* Plan Checkout Modal */}
+      {checkoutPlan && (
+        <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4" onClick={() => setCheckoutPlan(null)}>
+          <div className="bg-white w-full sm:max-w-md rounded-t-3xl sm:rounded-3xl shadow-2xl overflow-hidden animate-in fade-in zoom-in-95 duration-150" onClick={e => e.stopPropagation()}>
+            <div className="flex items-center justify-between px-5 py-4 border-b border-gray-100">
+              <div>
+                <p className="text-xs font-semibold text-brand-600 uppercase tracking-wider">Membership Checkout</p>
+                <h3 className="text-lg font-bold text-navy-900">{checkoutPlan.plan.name} Plan</h3>
+              </div>
+              <button onClick={() => setCheckoutPlan(null)} className="w-8 h-8 rounded-full bg-gray-100 flex items-center justify-center text-gray-500 hover:bg-gray-200">
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="p-5 space-y-4">
+              <div className="p-4 rounded-2xl bg-gradient-to-br from-rose-50 to-amber-50 border border-rose-100 flex items-center justify-between">
+                <div>
+                  <p className="text-xs text-gray-500">Duration: {checkoutPlan.plan.duration_months} month{checkoutPlan.plan.duration_months > 1 ? 's' : ''}</p>
+                  <p className="text-2xl font-black text-navy-900">
+                    ₹{checkoutPlan.upgradePricing ? checkoutPlan.upgradePricing.amount_to_pay : checkoutPlan.plan.price}
+                  </p>
+                  {checkoutPlan.upgradePricing && (
+                    <p className="text-xs text-emerald-700 font-semibold mt-0.5">
+                      Includes ₹{checkoutPlan.upgradePricing.credit} credit from {checkoutPlan.upgradePricing.current_plan}
+                    </p>
+                  )}
+                </div>
+                <Crown className="w-9 h-9 text-amber-500" />
+              </div>
+
+              <div className="space-y-2 text-sm text-gray-700">
+                <p className="flex items-center gap-2"><Check className="w-4 h-4 text-emerald-500 shrink-0" /> {checkoutPlan.plan.discount_percentage}% off all orders</p>
+                {checkoutPlan.plan.free_delivery && <p className="flex items-center gap-2"><Truck className="w-4 h-4 text-emerald-500 shrink-0" /> Free delivery always</p>}
+                {checkoutPlan.plan.priority_support && <p className="flex items-center gap-2"><Shield className="w-4 h-4 text-emerald-500 shrink-0" /> Priority support</p>}
+                {checkoutPlan.plan.early_access && <p className="flex items-center gap-2"><Star className="w-4 h-4 text-emerald-500 shrink-0" /> Early access to new products</p>}
+              </div>
+
+              {pendingSub && (
+                <div className="p-3 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-800">
+                  Switching will replace your pending <strong>{pendingSub.plan_name}</strong> request.
+                </div>
+              )}
+
+              {(paySettings.upi_id || paySettings.payment_qr_code) && (
+                <div className="p-3 rounded-xl bg-gray-50 border border-gray-200 text-xs text-gray-600">
+                  Pay via UPI to <strong className="text-navy-900">{paySettings.upi_id}</strong>{paySettings.upi_name ? ` (${paySettings.upi_name})` : ''} and upload your payment screenshot in the next step.
+                </div>
+              )}
+
+              <div className="flex gap-2 pt-1">
+                <button onClick={() => setCheckoutPlan(null)} className="flex-1 py-3 rounded-xl border border-gray-200 text-sm font-semibold text-gray-600 hover:bg-gray-50">
+                  Cancel
+                </button>
+                <button onClick={confirmSubscribe} disabled={subscribingPlan}
+                  className="flex-[2] py-3 rounded-xl bg-brand-500 text-white text-sm font-bold hover:bg-brand-600 disabled:opacity-50">
+                  {subscribingPlan ? 'Processing...' : pendingSub ? 'Switch & Proceed to Pay' : 'Confirm & Proceed to Pay'}
+                </button>
+              </div>
+            </div>
+          </div>
         </div>
       )}
     </div>

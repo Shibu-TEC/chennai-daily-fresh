@@ -198,6 +198,18 @@ router.get('/my-pending', auth, async (req: Request, res: Response) => {
   } catch (e: any) { res.status(500).json({ error: e.message }) }
 })
 
+// Cancel customer's own pending subscription so they can switch plans
+router.delete('/my-pending', auth, async (req: Request, res: Response) => {
+  try {
+    const userId = (req as any).user.id
+    await dualWrite(
+      `DELETE FROM customer_subscriptions WHERE customer_id=$1 AND status='pending'`,
+      [userId]
+    )
+    res.json({ ok: true, message: 'Pending subscription cancelled' })
+  } catch (e: any) { res.status(500).json({ error: e.message }) }
+})
+
 // ══════════════════════════════════════════════════════════════════════════════
 // ADMIN — List all pending subscriptions for approval
 // ══════════════════════════════════════════════════════════════════════════════

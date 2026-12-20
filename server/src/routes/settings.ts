@@ -114,8 +114,15 @@ router.post('/seo', auth, async (req: Request, res: Response) => {
 router.get('/payment-public', async (req: Request, res: Response) => {
   try {
     const { rows } = await query('SELECT upi_id, upi_name, payment_qr_code FROM payment_settings LIMIT 1')
-    res.json(rows[0] || {})
-  } catch (e: any) { res.json({}) }
+    const row = rows[0] || {}
+    res.json({
+      upi_id: row.upi_id || 'chennaidailyfresh@upi',
+      upi_name: row.upi_name || 'Chennai Daily Fresh',
+      payment_qr_code: row.payment_qr_code || '',
+    })
+  } catch (e: any) {
+    res.json({ upi_id: 'chennaidailyfresh@upi', upi_name: 'Chennai Daily Fresh', payment_qr_code: '' })
+  }
 })
 
 // ── PAYMENT SETTINGS ──────────────────────────────────────────────────────────
