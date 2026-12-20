@@ -139,7 +139,7 @@ router.get('/:id', auth, async (req: Request, res: Response) => {
     const { rows: [order] } = await query(sql, params)
     if (!order) return res.status(404).json({ error: 'Not found' })
     const { rows: items } = await query(
-      'SELECT oi.*, p.name AS product_name FROM order_items oi JOIN products p ON p.id = oi.product_id WHERE oi.order_id = $1',
+      "SELECT oi.*, COALESCE(p.name, oi.item_name, 'Item') AS product_name FROM order_items oi LEFT JOIN products p ON p.id = oi.product_id WHERE oi.order_id = $1",
       [req.params.id]
     )
     res.json({ ...order, items })
@@ -291,14 +291,37 @@ router.post('/', auth, async (req: Request, res: Response) => {
     for (const item of items) {
       if (!item.product_id || Number(item.product_id) <= 0) {
         await dualWrite(
-          'INSERT INTO order_items (order_id,product_id,sku_id,quantity,unit_price,subtotal) VALUES ($1,NULL,NULL,$2,$3,$4)',
-          [order.id, item.qty, item.price, item.price * item.qty]
+          'INSERT INTO order_items (order_id,product_id,sku_id,quantity,unit_price,subtotal,item_name) VALUES ($1,NULL,NULL,$2,$3,$4,$5)',
+          [order.id, item.qty, item.price, item.price * item.qty, item.name || 'Item']
         ).catch(() => {})
         if (item.package_id) {
           await dualWrite(
             "INSERT INTO package_purchases (customer_id, package_id, amount_paid, status) VALUES ($1,$2,$3,'pending')",
             [(req as any).user.id, item.package_id, item.price * item.qty]
           ).catch(() => {})
+          // Deduct exact kg from chosen package products in stock
+          const { rows: [pkgInfo] } = await query('SELECT min_weight_kg FROM package_deals WHERE id=$1', [item.package_id]).catch(() => ({ rows: [] as any[] }))
+          let prodIds: number[] = Array.isArray(item.selected_product_ids) && item.selected_product_ids.length
+            ? item.selected_product_ids.map(Number).filter((n: number) => n > 0)
+            : []
+          if (!prodIds.length) {
+            const { rows: pdp } = await query('SELECT product_id FROM package_deal_products WHERE package_id=$1', [item.package_id]).catch(() => ({ rows: [] as any[] }))
+            prodIds = pdp.map((r: any) => Number(r.product_id))
+          }
+          if (prodIds.length) {
+            const totalPkgKg = Math.max(0.5, Number(pkgInfo?.min_weight_kg || prodIds.length * 0.5)) * Number(item.qty || 1)
+            const perProdKg = Math.round((totalPkgKg / prodIds.length) * 100) / 100
+            for (const pid of prodIds) {
+              await dualWrite(
+                'UPDATE products SET stock_kg = GREATEST(stock_kg - $1, 0), total_sold = COALESCE(total_sold,0) + $1, updated_at=NOW() WHERE id=$2',
+                [perProdKg, pid]
+              ).catch(() => {})
+              await dualWrite(
+                'UPDATE skus SET stock_units = GREATEST(stock_units - $1, 0) WHERE product_id=$2 AND is_active=true',
+                [perProdKg, pid]
+              ).catch(() => {})
+            }
+          }
         }
         if (item.subscription_plan_id) {
           const { rows: [sp] } = await query('SELECT * FROM subscription_plans WHERE id=$1', [item.subscription_plan_id]).catch(() => ({ rows: [] as any[] }))

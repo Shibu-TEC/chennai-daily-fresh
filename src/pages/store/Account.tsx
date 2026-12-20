@@ -108,6 +108,7 @@ export default function Account() {
   const [saving, setSaving] = useState(false)
   const [addrModal, setAddrModal] = useState<string | null>(null)
   const [addrForm, setAddrForm] = useState<any>({})
+  const [activeSub, setActiveSub] = useState<any>(null)
 
   useEffect(() => {
     if (!loading && !user) navigate('/login')
@@ -121,6 +122,7 @@ export default function Account() {
       req('GET', '/accounts/my-sourcing-requests').then(r => setSourcing(r.results || []))
       req('GET', '/loyalty/balance').then(r => { setLoyalty(r); if (r?.rewards_enabled === false) setTab(t => t === 'rewards' ? 'profile' : t) }).catch(() => setLoyalty({ balance: 0, value: '0.00' })); req('GET', '/settings/site-public').then(s => { if (s?.rewards_enabled === false) { setLoyalty((p: any) => ({ ...(p || {}), rewards_enabled: false })); setTab(t => t === 'rewards' ? 'profile' : t) } }).catch(() => {}); req('GET', '/loyalty/history').then(r => setLoyaltyHistory(r.results || [])).catch(() => {}); const urlRef = new URLSearchParams(window.location.search).get('ref'); if (urlRef) { setRefCodeInput(urlRef.toUpperCase()); setTab('rewards') }
       req('GET', '/referrals/my-code').then(r => setReferral(r)).catch(() => setReferral({ code: 'ERROR', times_used: 0 }))
+      req('GET', '/subscriptions/my-subscription').then(r => setActiveSub(r?.subscription || null)).catch(() => {})
     }
   }, [user])
 
@@ -196,7 +198,14 @@ export default function Account() {
               <Star className="w-5 h-5 fill-current" />
             </div>
             <div>
-              <p className="text-sm font-bold text-navy-900">VIP Veggie & Fruit Plans &amp; Weekly Fresh Boxes</p>
+              <p className="text-sm font-bold text-navy-900 flex items-center gap-2 flex-wrap">
+                VIP Veggie & Fruit Plans &amp; Weekly Fresh Boxes
+                {activeSub && (
+                  <span className="px-2 py-0.5 text-[10px] font-bold rounded-full bg-brand-500 text-white">
+                    👑 {activeSub.plan_name} Member ({activeSub.discount_percentage}% OFF{activeSub.free_delivery ? ' + Free Delivery' : ''})
+                  </span>
+                )}
+              </p>
               <p className="text-xs text-brand-600">Save more on weekly &amp; Sunday fresh produce deliveries</p>
             </div>
           </div>
