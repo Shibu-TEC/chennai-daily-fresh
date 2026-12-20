@@ -305,7 +305,7 @@ export default function Cart() {
     if (user) {
       fetch('/api/subscriptions/checkout-discount', { credentials: 'include' })
         .then(r => r.json())
-        .then(data => { if (data.discount_percentage > 0) setSubDiscount(data) })
+        .then(data => { if (Number(data.discount_percentage) > 0) setSubDiscount({ ...data, discount_percentage: Number(data.discount_percentage) }) })
         .catch(() => {})
     }
   }, [user])

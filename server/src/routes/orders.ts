@@ -171,19 +171,18 @@ router.patch('/:id', auth, async (req: Request, res: Response) => {
            SET status='active', payment_status='success', start_date=NOW(),
                end_date=NOW() + INTERVAL '1 month' * COALESCE((SELECT duration_months FROM subscription_plans WHERE id=cs.plan_id), 1),
                updated_at=NOW()
-           WHERE cs.customer_id=$1 AND cs.status='pending'
-             AND (cs.payment_reference=$2 OR cs.admin_notes LIKE '%' || $2 || '%')`,
-          [order.user_id, order.order_number]
-        ).catch(() => {})
+           WHERE cs.customer_id=$1 AND cs.status='pending'`,
+          [order.user_id]
+        ).catch((e: any) => console.error('[ActivateSub]', e.message))
         await dualWrite(
           `UPDATE milk_subscriptions SET status='active', payment_status='success', start_date=COALESCE(start_date, CURRENT_DATE), updated_at=NOW()
            WHERE customer_id=$1 AND status='pending'`,
           [order.user_id]
-        ).catch(() => {})
+        ).catch((e: any) => console.error('[ActivateMilkSub]', e.message))
         await dualWrite(
           `UPDATE package_purchases SET status='active' WHERE customer_id=$1 AND status='pending'`,
           [order.user_id]
-        ).catch(() => {})
+        ).catch((e: any) => console.error('[ActivatePkg]', e.message))
       }
 
       // Push notification on status change
