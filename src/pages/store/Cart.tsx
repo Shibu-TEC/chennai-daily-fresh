@@ -43,7 +43,7 @@ export default function Cart() {
 
   // Subscription discount
   const [subDiscount, setSubDiscount] = useState<any>(null)
-  const [loyaltyInfo, setLoyaltyInfo] = useState<{ balance: number; value: string; rewards_enabled?: boolean } | null>(null)
+  const [loyaltyInfo, setLoyaltyInfo] = useState<{ balance: number; value: string; rewards_enabled?: boolean; point_value?: number; min_redeem_points?: number } | null>(null)
   const [useRewards, setUseRewards] = useState(false)
 
   // Checkout form
@@ -251,12 +251,14 @@ export default function Cart() {
   const promoDiscount = promoResult?.discount || 0
   const subscriptionDiscount = subDiscount?.discount_percentage ? Math.round(subtotal * subDiscount.discount_percentage / 100 * 100) / 100 : 0
   const preLoyaltyTotal = Math.max(subtotal - promoDiscount - subscriptionDiscount + deliveryFee, 0)
-  const maxPointsForOrder = Math.floor(preLoyaltyTotal / 0.10)
-  const redeemablePoints = loyaltyInfo?.rewards_enabled !== false && (loyaltyInfo?.balance || 0) >= 10
+  const pointValue = Number(loyaltyInfo?.point_value ?? 0.10)
+  const minRedeemPts = Number(loyaltyInfo?.min_redeem_points ?? 10)
+  const maxPointsForOrder = Math.floor(preLoyaltyTotal / pointValue)
+  const redeemablePoints = loyaltyInfo?.rewards_enabled !== false && (loyaltyInfo?.balance || 0) >= minRedeemPts
     ? Math.min(loyaltyInfo!.balance, maxPointsForOrder)
     : 0
-  const pointsToUse = useRewards && redeemablePoints >= 10 ? redeemablePoints : 0
-  const loyaltyDiscount = parseFloat((pointsToUse * 0.10).toFixed(2))
+  const pointsToUse = useRewards && redeemablePoints >= minRedeemPts ? redeemablePoints : 0
+  const loyaltyDiscount = parseFloat((pointsToUse * pointValue).toFixed(2))
   const total = Math.max(preLoyaltyTotal - loyaltyDiscount, 0)
 
   useEffect(() => {
@@ -756,21 +758,21 @@ export default function Cart() {
                       {loyaltyInfo.balance} pts (₹{loyaltyInfo.value})
                     </span>
                   </p>
-                  {redeemablePoints >= 10 ? (
+                  {redeemablePoints >= minRedeemPts ? (
                     <p className="text-[11px] text-gray-500 mt-0.5">
                       {useRewards
                         ? `Using ${pointsToUse} pts for ₹${loyaltyDiscount.toFixed(2)} off this order`
-                        : `Redeem ${redeemablePoints} pts to save ₹${(redeemablePoints * 0.10).toFixed(2)}`}
+                        : `Redeem ${redeemablePoints} pts to save ₹${(redeemablePoints * pointValue).toFixed(2)}`}
                     </p>
                   ) : (
                     <p className="text-[11px] text-gray-500 mt-0.5">
                       {loyaltyInfo.balance === 0
-                        ? 'Earn 1 pt per ₹100 on delivered orders (min 10 pts to redeem).'
-                        : `Earn ${Math.max(10 - loyaltyInfo.balance, 0)} more points (min 10 pts) to redeem at checkout.`}
+                        ? `Earn 1 pt per ₹100 on delivered orders (min ${minRedeemPts} pts to redeem).`
+                        : `Earn ${Math.max(minRedeemPts - loyaltyInfo.balance, 0)} more points (min ${minRedeemPts} pts) to redeem at checkout.`}
                     </p>
                   )}
                 </div>
-                {redeemablePoints >= 10 && (
+                {redeemablePoints >= minRedeemPts && (
                   <button
                     type="button"
                     onClick={() => setUseRewards(v => !v)}
@@ -780,7 +782,7 @@ export default function Cart() {
                         : 'bg-brand-500 text-white hover:bg-brand-600'
                     }`}
                   >
-                    {useRewards ? 'Applied ✓' : `Use ₹${(redeemablePoints * 0.10).toFixed(2)}`}
+                    {useRewards ? 'Applied ✓' : `Use ₹${(redeemablePoints * pointValue).toFixed(2)}`}
                   </button>
                 )}
               </div>

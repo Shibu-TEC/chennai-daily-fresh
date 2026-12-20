@@ -102,7 +102,7 @@ export default function Account() {
   const [addresses, setAddresses] = useState<any[]>([])
   const [orders, setOrders] = useState<any[]>([])
   const [sourcing, setSourcing] = useState<any[]>([])
-  const [loyalty, setLoyalty] = useState<any>(null)
+  const [loyalty, setLoyalty] = useState<any>(null); const [loyaltyHistory, setLoyaltyHistory] = useState<any[]>([]); const [refCodeInput, setRefCodeInput] = useState(''); const [refApplying, setRefApplying] = useState(false); const [refMsg, setRefMsg] = useState<{ ok: boolean; text: string } | null>(null)
   const [referral, setReferral] = useState<any>(null)
   const [copied, setCopied] = useState(false)
   const [saving, setSaving] = useState(false)
@@ -119,7 +119,7 @@ export default function Account() {
       req('GET', '/accounts/addresses').then(r => setAddresses(r.results || []))
       req('GET', '/accounts/my-orders').then(r => setOrders(r.results || []))
       req('GET', '/accounts/my-sourcing-requests').then(r => setSourcing(r.results || []))
-      req('GET', '/loyalty/balance').then(r => setLoyalty(r)).catch(() => setLoyalty({ balance: 0, value: '0.00' }))
+      req('GET', '/loyalty/balance').then(r => setLoyalty(r)).catch(() => setLoyalty({ balance: 0, value: '0.00' })); req('GET', '/loyalty/history').then(r => setLoyaltyHistory(r.results || [])).catch(() => {}); const urlRef = new URLSearchParams(window.location.search).get('ref'); if (urlRef) { setRefCodeInput(urlRef.toUpperCase()); setTab('rewards') }
       req('GET', '/referrals/my-code').then(r => setReferral(r)).catch(() => setReferral({ code: 'ERROR', times_used: 0 }))
     }
   }, [user])
@@ -350,7 +350,7 @@ export default function Account() {
               </div>
               <div>
                 <p className="text-sm font-bold text-gray-900">Loyalty Points</p>
-                <p className="text-xs text-gray-500">Earn 1 point per ₹100 on delivered orders</p>
+                <p className="text-xs text-gray-500">Earn {loyalty?.points_per_100 ?? 1} point{(loyalty?.points_per_100 ?? 1) === 1 ? '' : 's'} per ₹100 on delivered orders</p>
               </div>
             </div>
             <div className="flex items-baseline gap-2">
@@ -369,7 +369,7 @@ export default function Account() {
               </div>
               <div>
                 <p className="text-sm font-bold text-gray-900">Refer & Earn</p>
-                <p className="text-xs text-gray-500">Share your code — earn 100 points per referral</p>
+                <p className="text-xs text-gray-500">Share your code — earn {loyalty?.referral_referrer_points ?? 100} points per referral</p>
               </div>
             </div>
             {referral ? (
@@ -387,15 +387,15 @@ export default function Account() {
                   </button>
                 </div>
                 <p className="text-xs text-gray-500 mt-2 text-center">
-                  Used {referral.times_used || 0} times · Earned {(referral.times_used || 0) * 100} points
+                  Used {referral.times_used || 0} times · Earned {(referral.times_used || 0) * (loyalty?.referral_referrer_points ?? 100)} points
                 </p>
                 <button onClick={() => {
-                  if (navigator.share) {
-                    navigator.share({ title: 'Chennai Daily Fresh', text: `Use my referral code ${referral.code} on Chennai Daily Fresh and get 50 bonus loyalty points! Fresh organic groceries delivered.`, url: 'https://chennaidailyfresh.in' })
-                  } else {
-                    navigator.clipboard.writeText(`Use code ${referral.code} on Chennai Daily Fresh for fresh organic groceries! https://chennaidailyfresh.in`)
-                    alert('Link copied!')
-                  }
+                  const shareUrl = `${window.location.origin}/account?ref=${referral.code}`; const shareText = `Use my referral code ${referral.code} on Chennai Daily Fresh and get ${loyalty?.referral_new_user_points ?? 50} bonus loyalty points!`; if (navigator.share) { navigator.share({ title: 'Chennai Daily Fresh', text: shareText, url: shareUrl }) } else { navigator.clipboard.writeText(`${shareText} ${shareUrl}`); alert('Referral link copied!') }
+
+
+
+
+
                 }} className="w-full mt-3 py-2.5 bg-brand-500 text-white text-sm font-bold rounded-xl hover:bg-brand-600">
                   Share My Code
                 </button>
@@ -406,14 +406,46 @@ export default function Account() {
           </div>
 
           {/* How it works */}
-          <div className="bg-white rounded-2xl border border-gray-100 p-4">
+              <div className="bg-white rounded-2xl border border-gray-100 p-4 mb-3">
+                <p className="text-xs font-bold text-gray-700 mb-2 uppercase tracking-wide">Have a Referral Code?</p>
+                {referral?.referred_by ? (
+                  <p className="text-xs text-emerald-700 font-semibold">✅ Referral code <span className="font-mono">{referral.referred_by}</span> applied to your account.</p>
+                ) : (
+                  <div className="space-y-2">
+                    <div className="flex gap-2">
+                      <input value={refCodeInput} onChange={e => setRefCodeInput(e.target.value.toUpperCase())} placeholder="Enter friend's referral code" className="flex-1 px-3 py-2 border border-gray-200 rounded-xl text-sm font-mono uppercase outline-none focus:ring-2 focus:ring-brand-500" />
+                      <button type="button" disabled={refApplying || !refCodeInput.trim()} onClick={async () => { setRefApplying(true); setRefMsg(null); try { const r = await req('POST', '/referrals/apply', { code: refCodeInput.trim() }); if (r.ok) { setRefMsg({ ok: true, text: r.message }); req('GET', '/loyalty/balance').then(b => setLoyalty(b)); req('GET', '/loyalty/history').then(h => setLoyaltyHistory(h.results || [])); req('GET', '/referrals/my-code').then(rc => setReferral(rc)) } else { setRefMsg({ ok: false, text: r.error || 'Could not apply code' }) } } catch { setRefMsg({ ok: false, text: 'Failed to apply code' }) } finally { setRefApplying(false) } }} className="px-4 py-2 bg-brand-500 text-white text-xs font-bold rounded-xl hover:bg-brand-600 disabled:opacity-50">{refApplying ? 'Applying...' : 'Claim Bonus'}</button>
+                    </div>
+                    {refMsg && <p className={`text-xs font-semibold ${refMsg.ok ? 'text-emerald-600' : 'text-red-500'}`}>{refMsg.text}</p>}
+                  </div>
+                )}
+              </div>
+              <div className="bg-white rounded-2xl border border-gray-100 p-4 mb-3">
+                <p className="text-xs font-bold text-gray-700 mb-3 uppercase tracking-wide">Points History (Earned &amp; Used)</p>
+                {loyaltyHistory.length === 0 ? (
+                  <p className="text-xs text-gray-400">No points transactions yet.</p>
+                ) : (
+                  <div className="divide-y divide-gray-100">
+                    {loyaltyHistory.map((h: any) => (
+                      <div key={h.id} className="py-2.5 flex items-center justify-between gap-2 text-xs">
+                        <div>
+                          <p className="font-semibold text-gray-800 capitalize">{String(h.reason || 'points').replace(/_/g, ' ')}{h.reference ? ` · ${h.reference}` : ''}</p>
+                          <p className="text-[11px] text-gray-400">{h.created_at ? new Date(h.created_at).toLocaleString('en-IN', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : ''}</p>
+                        </div>
+                        <span className={`font-bold text-sm ${Number(h.points) >= 0 ? 'text-emerald-600' : 'text-red-600'}`}>{Number(h.points) >= 0 ? `+${h.points}` : h.points} pts</span>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+              <div className="bg-white rounded-2xl border border-gray-100 p-4">
             <p className="text-xs font-bold text-gray-700 mb-3 uppercase tracking-wide">How Rewards Work</p>
             <div className="space-y-2.5">
               {[
-                { icon: '', text: 'Earn 1 point for every ₹100 on delivered orders' },
-                { icon: '', text: 'Earn 100 points when a friend uses your referral code' },
-                { icon: '', text: 'Your friend gets 50 bonus points too' },
-                { icon: '', text: '100 points = ₹10 discount at checkout' },
+                { icon: '', text: `Earn ${loyalty?.points_per_100 ?? 1} point(s) for every ₹100 on delivered orders` },
+                { icon: '', text: `Earn ${loyalty?.referral_referrer_points ?? 100} points when a friend uses your referral code` },
+                { icon: '', text: `Your friend gets ${loyalty?.referral_new_user_points ?? 50} bonus points too` },
+                { icon: '', text: `100 points = ₹${(100 * Number(loyalty?.point_value ?? 0.10)).toFixed(0)} discount at checkout (min ${loyalty?.min_redeem_points ?? 10} pts)` },
               ].map((item, i) => (
                 <div key={i} className="flex items-center gap-3 text-sm text-gray-600">
                   <span className="text-base">{item.icon}</span>

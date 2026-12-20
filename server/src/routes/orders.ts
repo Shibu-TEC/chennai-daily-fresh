@@ -3,7 +3,7 @@ import { query, dualWrite } from '../db'
 import { auth } from '../middleware/auth'
 import { onOrderConfirmed, onOutForDelivery } from './whatsapp'
 import { sendPushToUser } from './push'
-import { awardOrderPoints, deductPoints, isRewardsEnabled } from './loyalty'
+import { awardOrderPoints, deductPoints, getRewardsConfig } from './loyalty'
 import multer from 'multer'
 import path from 'path'
 import fs from 'fs'
@@ -225,13 +225,14 @@ router.post('/', auth, async (req: Request, res: Response) => {
     let loyaltyDiscount = 0
     const requestedPts = Math.floor(Number(loyalty_points_used || 0))
     const preLoyaltyTotal = Math.max(orderSubtotal + deliveryFee - validatedPromoDiscount - parseFloat(subscription_discount || 0), 0)
-    if (requestedPts >= 10 && preLoyaltyTotal > 0 && (await isRewardsEnabled())) {
+    const rewardsCfg = await getRewardsConfig()
+    if (requestedPts >= rewardsCfg.min_redeem_points && preLoyaltyTotal > 0 && rewardsCfg.rewards_enabled) {
       const { rows: balRows } = await query('SELECT COALESCE(SUM(points),0) AS balance FROM loyalty_points WHERE user_id=$1', [(req as any).user.id])
       const availPts = parseInt(balRows[0]?.balance || '0')
-      const maxPtsForOrder = Math.floor(preLoyaltyTotal / 0.10)
+      const maxPtsForOrder = Math.floor(preLoyaltyTotal / rewardsCfg.point_value)
       validatedPointsUsed = Math.min(requestedPts, availPts, maxPtsForOrder)
-      if (validatedPointsUsed >= 10) {
-        loyaltyDiscount = parseFloat((validatedPointsUsed * 0.10).toFixed(2))
+      if (validatedPointsUsed >= rewardsCfg.min_redeem_points) {
+        loyaltyDiscount = parseFloat((validatedPointsUsed * rewardsCfg.point_value).toFixed(2))
       } else {
         validatedPointsUsed = 0
       }
@@ -310,7 +311,7 @@ router.post('/', auth, async (req: Request, res: Response) => {
     }
 
     // Deduct redeemed loyalty points if used
-    if (validatedPointsUsed >= 10) {
+    if (validatedPointsUsed >= rewardsCfg.min_redeem_points) {
       await deductPoints((req as any).user.id, validatedPointsUsed, order.order_number)
     }
 
