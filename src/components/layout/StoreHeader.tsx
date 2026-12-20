@@ -142,17 +142,30 @@ export default function StoreHeader() {
 
   const searchAreaByText = async (e?: React.FormEvent) => {
     if (e) e.preventDefault()
-    if (!areaQuery.trim()) return
+    const q = areaQuery.trim()
+    if (!q) return
     setSearchingArea(true)
     setLocError('')
     try {
+      if (/^\d{6}$/.test(q)) {
+        const res = await fetch(`/api/delivery/check-pincode?pincode=${encodeURIComponent(q)}`)
+        const data = await res.json()
+        if (res.ok && data.lat && data.lng) {
+          const shortLabel = data.city ? `${q}, ${data.city}` : `Pincode ${q}`
+          setAreaResults([])
+          setAreaQuery('')
+          await verifyAndSaveLocation(shortLabel, Number(data.lat), Number(data.lng))
+          setSearchingArea(false)
+          return
+        }
+      }
       const res = await fetch(
-        `https://nominatim.openstreetmap.org/search?q=${encodeURIComponent(areaQuery.trim())}&countrycodes=in&format=json&addressdetails=1&limit=5`
+        `https://nominatim.openstreetmap.org/search?q=${encodeURIComponent(q)}&countrycodes=in&format=json&addressdetails=1&limit=5`
       )
       const data = await res.json()
       setAreaResults(Array.isArray(data) ? data : [])
       if (!data?.length) {
-        setLocError('No matching area found. Try entering your pincode or neighborhood + Chennai.')
+        setLocError('No matching area found. Try entering your 6-digit pincode or neighborhood + Chennai.')
       }
     } catch {
       setLocError('Could not search location right now.')
@@ -429,13 +442,13 @@ export default function StoreHeader() {
                   value={areaQuery}
                   onChange={(e) => setAreaQuery(e.target.value)}
                   placeholder="Enter pincode or area (e.g. Anna Nagar / 600040)"
-                  className="w-full pl-9 pr-3 py-2.5 border border-gray-200 rounded-xl text-sm focus:ring-2 focus:ring-zepto-700 outline-none"
+                  className="w-full pl-9 pr-3 py-2.5 border border-gray-200 rounded-xl text-sm focus:ring-2 focus:ring-brand-500 outline-none"
                 />
               </div>
               <button
                 type="submit"
                 disabled={searchingArea || !areaQuery.trim()}
-                className="px-4 py-2.5 bg-forest-700 hover:bg-forest-800 text-white text-xs font-bold rounded-xl disabled:opacity-50"
+                className="px-4 py-2.5 bg-brand-500 hover:bg-brand-600 text-white text-xs font-bold rounded-xl disabled:opacity-50"
               >
                 {searchingArea ? '...' : 'Check'}
               </button>
