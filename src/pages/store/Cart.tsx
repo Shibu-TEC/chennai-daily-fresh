@@ -45,7 +45,11 @@ export default function Cart() {
   const [subDiscount, setSubDiscount] = useState<any>(null)
 
   // Checkout form
-  const [form, setForm] = useState({ name: '', phone: '', email: '', address: '', notes: '', payment_method: 'cod' })
+  const [form, setForm] = useState({ name: '', phone: '', email: '', address: '', doorNo: '', landmark: '', notes: '', payment_method: 'cod' })
+  const [recipientMode, setRecipientMode] = useState<'self' | 'someone_else'>('self')
+  const [pincodeQuery, setPincodeQuery] = useState('')
+  const [checkingPincode, setCheckingPincode] = useState(false)
+  const [pincodeMsg, setPincodeMsg] = useState('')
   const [errors, setErrors] = useState<any>({})
   const [placing, setPlacing] = useState(false)
   const [order, setOrder] = useState<any>(null)
@@ -77,13 +81,16 @@ export default function Cart() {
             fetch(`/api/delivery/check-range?lat=${lat}&lng=${lng}`).then(r => r.json()).catch(() => ({ in_range: true })),
           ])
           const fullAddr = nomRes?.display_name || `${lat}, ${lng}`
-          setForm(prev => ({ ...prev, address: fullAddr }))
+          const inRange = rangeRes.in_range !== false
+          if (inRange) {
+            setForm(prev => ({ ...prev, address: fullAddr }))
+          }
           const shortName = nomRes?.address?.suburb || nomRes?.address?.city || nomRes?.address?.town || 'Current Location'
           const meta = {
             name: shortName,
             lat,
             lng,
-            in_range: rangeRes.in_range !== false,
+            in_range: inRange,
             distance_km: rangeRes.distance_km,
             max_km: rangeRes.max_km,
             message: rangeRes.message,
@@ -96,9 +103,55 @@ export default function Cart() {
           setLocatingAddr(false)
         }
       },
-      () => { setLocatingAddr(false); alert('Location access denied. Please enter your address manually.') },
+      () => { setLocatingAddr(false); alert('Location access denied. Please enter your area pincode or address below.') },
       { enableHighAccuracy: true, timeout: 10000 }
     )
+  }
+
+  const checkDeliveryPincode = async (e?: React.FormEvent) => {
+    if (e) e.preventDefault()
+    const q = pincodeQuery.trim()
+    if (!q) return
+    setCheckingPincode(true)
+    setPincodeMsg('')
+    try {
+      const searchQ = /^\d{6}$/.test(q) ? `${q}, Tamil Nadu, India` : `${q}, Chennai, India`
+      const hits = await fetch(
+        `https://nominatim.openstreetmap.org/search?q=${encodeURIComponent(searchQ)}&countrycodes=in&format=json&addressdetails=1&limit=1`
+      ).then(r => r.json())
+      if (!Array.isArray(hits) || hits.length === 0) {
+        setPincodeMsg('Pincode or area not found. Please check and try again.')
+        setCheckingPincode(false)
+        return
+      }
+      const hit = hits[0]
+      const lat = Number(hit.lat)
+      const lng = Number(hit.lon)
+      const rangeRes = await fetch(`/api/delivery/check-range?lat=${lat}&lng=${lng}`).then(r => r.json()).catch(() => ({ in_range: true }))
+      const shortName = hit.display_name.split(',').slice(0, 3).join(',').trim()
+      const meta = {
+        name: shortName,
+        lat,
+        lng,
+        in_range: rangeRes.in_range !== false,
+        distance_km: rangeRes.distance_km,
+        max_km: rangeRes.max_km,
+        message: rangeRes.message,
+      }
+      setRangeStatus(meta)
+      setForm(prev => ({ ...prev, address: hit.display_name }))
+      localStorage.setItem('chennai_daily_fresh_location', shortName)
+      localStorage.setItem('chennai_daily_fresh_location_data', JSON.stringify(meta))
+      window.dispatchEvent(new CustomEvent('vfm:location-updated', { detail: meta }))
+      if (!meta.in_range) {
+        setPincodeMsg(`That area (${shortName}) is ${meta.distance_km} km away — outside our ${meta.max_km || 10} km delivery radius.`)
+      } else {
+        setPincodeMsg('')
+      }
+    } catch {
+      setPincodeMsg('Could not verify pincode right now. Please try again.')
+    }
+    setCheckingPincode(false)
   }
 
   useEffect(() => {
@@ -206,6 +259,7 @@ export default function Cart() {
     const e: any = {}
     if (!form.name.trim()) e.name = 'Required'
     if (!form.phone.trim()) e.phone = 'Required'
+    if (!form.doorNo.trim()) e.doorNo = 'Enter Door / Flat / House No.'
     if (!form.address.trim()) e.address = 'Required'
     if (!selectedDate) e.date = 'Select a delivery date'
     setErrors(e)
@@ -214,9 +268,18 @@ export default function Cart() {
 
   const placeOrder = async () => {
     if (rangeStatus && rangeStatus.in_range === false) {
-      alert(rangeStatus.message || `Sorry, delivery is only available within ${rangeStatus.max_km || 10} km of our shop.`)
+      alert('Your selected location is far from our delivery zone. We deliver surrounding Chennai Main Hub — please enter the recipient area pincode inside our delivery circle to continue.')
       return
     }
+    const composedAddress = [
+      form.doorNo.trim(),
+      form.address.trim(),
+      form.landmark.trim() ? `Landmark: ${form.landmark.trim()}` : '',
+    ].filter(Boolean).join(', ')
+    const mapLink = rangeStatus?.lat && rangeStatus?.lng
+      ? `Map: https://maps.google.com/?q=${rangeStatus.lat},${rangeStatus.lng}`
+      : ''
+    const recipientTag = recipientMode === 'someone_else' ? 'For: Someone Else' : ''
     setPlacing(true)
     try {
       const res = await fetch('/api/orders', {
@@ -230,11 +293,11 @@ export default function Cart() {
           promo_discount: promoDiscount.toFixed(2),
           subscription_discount: subscriptionDiscount.toFixed(2),
           payment_method: form.payment_method,
-          shipping_address: form.address,
+          shipping_address: composedAddress,
           customer_name: form.name,
           customer_phone: form.phone,
           customer_email: form.email,
-          notes: [selectedDate ? `Delivery: ${selectedDate}` : '', form.notes].filter(Boolean).join(' | ')
+          notes: [selectedDate ? `Delivery: ${selectedDate}` : '', recipientTag, mapLink, form.notes].filter(Boolean).join(' | ')
         })
       })
       const data = await res.json()
@@ -590,15 +653,50 @@ export default function Cart() {
               {errors.date && !selectedDate && <p className="text-xs text-red-500 mt-1"> {errors.date}</p>}
             </div>
 
+            {/* Delivering To Toggle */}
             <div>
-              <label className="block text-xs font-semibold text-gray-700 mb-1">Customer name*</label>
+              <label className="block text-xs font-semibold text-gray-700 mb-1.5">Who is this order for?</label>
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  onClick={() => setRecipientMode('self')}
+                  className={`py-2 px-3 rounded-xl text-xs font-bold border-2 transition-all ${
+                    recipientMode === 'self'
+                      ? 'border-zepto-700 bg-zepto-50 text-zepto-800'
+                      : 'border-gray-200 text-gray-600 hover:border-zepto-200'
+                  }`}
+                >
+                  For Myself
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setRecipientMode('someone_else')}
+                  className={`py-2 px-3 rounded-xl text-xs font-bold border-2 transition-all ${
+                    recipientMode === 'someone_else'
+                      ? 'border-zepto-700 bg-zepto-50 text-zepto-800'
+                      : 'border-gray-200 text-gray-600 hover:border-zepto-200'
+                  }`}
+                >
+                  For Someone Else
+                </button>
+              </div>
+            </div>
+
+            <div>
+              <label className="block text-xs font-semibold text-gray-700 mb-1">
+                {recipientMode === 'someone_else' ? 'Recipient name*' : 'Customer name*'}
+              </label>
               <input value={form.name} onChange={e => f('name', e.target.value)}
+                placeholder={recipientMode === 'someone_else' ? 'Enter recipient full name' : 'Your full name'}
                 className={`w-full px-3 py-2.5 border rounded-xl text-sm outline-none focus:ring-2 focus:ring-brand-500 ${errors.name ? 'border-red-300' : 'border-gray-200'}`} />
               {errors.name && <p className="text-xs text-red-500 mt-0.5">{errors.name}</p>}
             </div>
             <div>
-              <label className="block text-xs font-semibold text-gray-700 mb-1">Customer phone*</label>
+              <label className="block text-xs font-semibold text-gray-700 mb-1">
+                {recipientMode === 'someone_else' ? 'Recipient phone*' : 'Customer phone*'}
+              </label>
               <input value={form.phone} onChange={e => f('phone', e.target.value)} type="tel"
+                placeholder="10-digit mobile number for delivery rider"
                 className={`w-full px-3 py-2.5 border rounded-xl text-sm outline-none focus:ring-2 focus:ring-brand-500 ${errors.phone ? 'border-red-300' : 'border-gray-200'}`} />
               {errors.phone && <p className="text-xs text-red-500 mt-0.5">{errors.phone}</p>}
             </div>
@@ -609,37 +707,91 @@ export default function Cart() {
             </div>
             <div>
               <div className="flex items-center justify-between mb-1">
-                <label className="block text-xs font-semibold text-gray-700">Shipping address*</label>
+                <label className="block text-xs font-semibold text-gray-700">Delivery Location &amp; GPS*</label>
                 <button
                   type="button"
                   onClick={detectAddressGps}
                   disabled={locatingAddr}
-                  className="inline-flex items-center gap-1 text-xs font-bold text-brand-600 hover:text-brand-700 disabled:opacity-50"
+                  className="inline-flex items-center gap-1 text-xs font-bold text-zepto-700 hover:text-brand-600 disabled:opacity-50"
                 >
                   <Locate className="w-3.5 h-3.5" />
                   {locatingAddr ? 'Detecting GPS...' : 'Use Current GPS Location'}
                 </button>
               </div>
               {rangeStatus && (
-                <div className={`mb-2 px-3 py-2 rounded-xl border text-xs flex items-center justify-between gap-2 ${
+                <div className={`mb-2.5 p-3 rounded-xl border text-xs space-y-2 ${
                   rangeStatus.in_range === false
                     ? 'bg-amber-50 border-amber-200 text-amber-900'
                     : 'bg-emerald-50 border-emerald-200 text-emerald-800'
                 }`}>
-                  <span className="flex items-center gap-1.5 font-medium">
-                    {rangeStatus.in_range === false ? <AlertTriangle className="w-3.5 h-3.5 text-amber-600 flex-shrink-0" /> : <CheckCircle className="w-3.5 h-3.5 text-emerald-600 flex-shrink-0" />}
-                    {rangeStatus.message || `${rangeStatus.name} — within delivery zone`}
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => window.dispatchEvent(new Event('vfm:open-location-modal'))}
-                    className="underline font-bold flex-shrink-0"
-                  >
-                    Change
-                  </button>
+                  <div className="flex items-start justify-between gap-2">
+                    <span className="flex items-start gap-1.5 font-medium leading-relaxed">
+                      {rangeStatus.in_range === false
+                        ? <AlertTriangle className="w-4 h-4 text-amber-600 flex-shrink-0 mt-0.5" />
+                        : <CheckCircle className="w-4 h-4 text-emerald-600 flex-shrink-0 mt-0.5" />}
+                      <span>
+                        {rangeStatus.in_range === false
+                          ? `You are far away (${rangeStatus.distance_km || ''} km). We deliver surrounding Chennai Main Hub (${rangeStatus.max_km || 10} km radius) — please enter the delivery area's 6-digit pincode below if ordering for someone there:`
+                          : (rangeStatus.message || `${rangeStatus.name} — within delivery zone (GPS pin saved for rider)`)}
+                      </span>
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => window.dispatchEvent(new Event('vfm:open-location-modal'))}
+                      className="underline font-bold flex-shrink-0"
+                    >
+                      Change
+                    </button>
+                  </div>
                 </div>
               )}
-              <textarea value={form.address} onChange={e => f('address', e.target.value)} rows={3}
+
+              {(rangeStatus?.in_range === false || recipientMode === 'someone_else' || !rangeStatus) && (
+                <div className="mb-2.5 p-3 bg-zepto-50/70 border border-zepto-200 rounded-xl space-y-2">
+                  <label className="block text-[11px] font-bold text-zepto-800">
+                    Enter Delivery Area Pincode (e.g. 600015, 600040)
+                  </label>
+                  <div className="flex gap-2">
+                    <input
+                      type="text"
+                      value={pincodeQuery}
+                      onChange={e => setPincodeQuery(e.target.value)}
+                      onKeyDown={e => e.key === 'Enter' && (e.preventDefault(), checkDeliveryPincode())}
+                      placeholder="6-digit pincode or area name"
+                      className="flex-1 px-3 py-2 bg-white border border-zepto-200 rounded-xl text-sm outline-none focus:ring-2 focus:ring-zepto-700"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => checkDeliveryPincode()}
+                      disabled={checkingPincode || !pincodeQuery.trim()}
+                      className="px-3.5 py-2 bg-zepto-700 hover:bg-zepto-800 disabled:opacity-50 text-white text-xs font-bold rounded-xl transition-colors"
+                    >
+                      {checkingPincode ? '...' : 'Check'}
+                    </button>
+                  </div>
+                  {pincodeMsg && <p className="text-[11px] font-semibold text-red-600">{pincodeMsg}</p>}
+                </div>
+              )}
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 mb-2.5">
+                <div>
+                  <label className="block text-[11px] font-semibold text-gray-600 mb-1">Door / Flat No. &amp; Floor*</label>
+                  <input value={form.doorNo} onChange={e => f('doorNo', e.target.value)}
+                    placeholder="e.g. Flat 3B, No. 14"
+                    className={`w-full px-3 py-2 border rounded-xl text-sm outline-none focus:ring-2 focus:ring-brand-500 ${errors.doorNo ? 'border-red-300' : 'border-gray-200'}`} />
+                  {errors.doorNo && <p className="text-xs text-red-500 mt-0.5">{errors.doorNo}</p>}
+                </div>
+                <div>
+                  <label className="block text-[11px] font-semibold text-gray-600 mb-1">Nearby Landmark (optional)</label>
+                  <input value={form.landmark} onChange={e => f('landmark', e.target.value)}
+                    placeholder="e.g. Near Bus Stand / Temple"
+                    className="w-full px-3 py-2 border border-gray-200 rounded-xl text-sm outline-none focus:ring-2 focus:ring-brand-500" />
+                </div>
+              </div>
+
+              <label className="block text-[11px] font-semibold text-gray-600 mb-1">Street / Colony / Full Area Address*</label>
+              <textarea value={form.address} onChange={e => f('address', e.target.value)} rows={2}
+                placeholder="Auto-filled from GPS or Pincode, or type full street address"
                 className={`w-full px-3 py-2.5 border rounded-xl text-sm outline-none focus:ring-2 focus:ring-brand-500 resize-none ${errors.address ? 'border-red-300' : 'border-gray-200'}`} />
               {errors.address && <p className="text-xs text-red-500 mt-0.5">{errors.address}</p>}
             </div>
