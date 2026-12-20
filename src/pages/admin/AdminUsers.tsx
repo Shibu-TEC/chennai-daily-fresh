@@ -100,8 +100,8 @@ export default function AdminUsers() {
                   </td>
                   <td className="text-xs text-gray-600">{u.phone || '—'}</td>
                   <td>
-                    <span className={`badge ${u.role === 'admin' ? 'badge-green' : 'badge-gray'}`}>
-                      {u.role === 'admin' ? 'Admin' : 'Customer'}
+                    <span className={`badge ${u.role === 'admin' ? 'badge-green' : u.role === 'staff' ? 'badge-blue' : 'badge-gray'}`}>
+                      {u.role === 'admin' ? 'Admin' : u.role === 'staff' ? 'POS Staff' : 'Customer'}
                     </span>
                   </td>
                   <td>
@@ -143,7 +143,7 @@ export default function AdminUsers() {
             <div className="space-y-2 mb-5">
               {[
                 ['Phone', selected.phone || '—'],
-                ['Role', selected.role === 'admin' ? 'Admin' : 'Customer'],
+                ['Role', selected.role === 'admin' ? 'Admin' : selected.role === 'staff' ? 'POS Staff' : 'Customer'],
                 ['Joined', selected.date_joined ? new Date(selected.date_joined).toLocaleDateString() : selected.created_at ? new Date(selected.created_at).toLocaleDateString() : '—'],
                 ['Orders', selected.total_orders || 0],
                 ['Total Spent', `₹${parseFloat(selected.total_spent || 0).toLocaleString('en-IN')}`],
@@ -158,6 +158,28 @@ export default function AdminUsers() {
 
             {/* Action Buttons */}
             <div className="space-y-3">
+              <div className="flex items-center justify-between p-3 bg-gray-50 rounded-xl">
+                <div>
+                  <p className="text-sm font-semibold text-gray-900">Account Role</p>
+                  <p className="text-[11px] text-gray-500">POS Staff can log in at /pos for counter billing</p>
+                </div>
+                <select
+                  value={selected.role || 'buyer'}
+                  onChange={async (e) => {
+                    const role = e.target.value
+                    const r = await req('PATCH', `/accounts/customers/${selected.id}/role`, { role })
+                    if (r.ok) {
+                      setSelected((s: any) => ({ ...s, role }))
+                      setUsers(prev => prev.map(u => u.id === selected.id ? { ...u, role } : u))
+                    }
+                  }}
+                  className="px-2.5 py-1.5 border border-gray-200 rounded-lg text-xs font-bold bg-white"
+                >
+                  <option value="buyer">Customer</option>
+                  <option value="staff">POS Staff</option>
+                  <option value="admin">Admin</option>
+                </select>
+              </div>
               <div className="flex items-center justify-between p-3 bg-gray-50 rounded-xl">
                 <div className="flex items-center gap-2">
                   <Ban className="w-4 h-4 text-red-500" />

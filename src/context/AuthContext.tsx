@@ -9,19 +9,44 @@ interface AuthContextType {
 
 const AuthContext = createContext<AuthContextType | null>(null)
 
+const LS_CACHED_USER = 'cdf_cached_auth_user'
+
+function readCachedUser() {
+  try {
+    const raw = localStorage.getItem(LS_CACHED_USER)
+    return raw ? JSON.parse(raw) : null
+  } catch { return null }
+}
+
+function writeCachedUser(u: any) {
+  try {
+    if (u) localStorage.setItem(LS_CACHED_USER, JSON.stringify(u))
+    else localStorage.removeItem(LS_CACHED_USER)
+  } catch {}
+}
+
 export function AuthProvider({ children }: { children: React.ReactNode }) {
-  const [user, setUser] = useState<any>(null)
+  const [user, setUser] = useState<any>(() => readCachedUser())
   const [loading, setLoading] = useState(true)
 
   useEffect(() => {
-    // Check if user is logged in via cookie
+    // Check if user is logged in via cookie; keep cached staff/user if server is offline (5xx/1033/network error)
     fetch('/api/auth/me', { credentials: 'include' })
-      .then(r => {
-        if (r.ok) return r.json()
-        return null
+      .then(async (r) => {
+        if (r.ok) {
+          const data = await r.json()
+          if (data && data.id) {
+            setUser(data)
+            writeCachedUser(data)
+          }
+        } else if (r.status === 401 || r.status === 403) {
+          setUser(null)
+          writeCachedUser(null)
+        }
       })
-      .then(data => { if (data && data.id) setUser(data) })
-      .catch(() => {})
+      .catch(() => {
+        // Offline / server down: keep cached user so offline POS PWA keeps working
+      })
       .finally(() => setLoading(false))
   }, [])
 
@@ -46,12 +71,14 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     }
     const data = await res.json()
     setUser(data)
+    writeCachedUser(data)
     return data
   }
 
   const logout = async () => {
     await fetch('/api/auth/logout', { method: 'POST', credentials: 'include' }).catch(() => {})
     setUser(null)
+    writeCachedUser(null)
   }
 
   return (

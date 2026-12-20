@@ -24,6 +24,59 @@ function cartTotals(cart: any): any {
   }
 }
 
+// ── POS Customers Directory (merged from users, orders, POS bills & saved addresses) ──
+router.get('/customers', auth, async (req: Request, res: Response) => {
+  try {
+    const q = String(req.query.q || '').trim().toLowerCase()
+    const [uRes, oRes, bRes, aRes] = await Promise.all([
+      query("SELECT id, username, first_name, last_name, phone, email FROM users WHERE COALESCE(phone,'') <> '' OR COALESCE(email,'') <> '' ORDER BY created_at DESC LIMIT 200"),
+      query("SELECT customer_name, customer_phone, customer_email FROM orders WHERE COALESCE(customer_phone,'') <> '' ORDER BY created_at DESC LIMIT 200"),
+      query("SELECT customer_name, customer_phone, customer_email FROM billing_bills WHERE COALESCE(customer_phone,'') <> '' ORDER BY created_at DESC LIMIT 200"),
+      query("SELECT recipient_name, recipient_phone FROM user_addresses WHERE COALESCE(recipient_phone,'') <> '' ORDER BY updated_at DESC LIMIT 100"),
+    ])
+
+    const map = new Map<string, any>()
+    const upsert = (name: string, phone: string, email: string, source: string) => {
+      const cleanPhone = String(phone || '').trim()
+      const key = cleanPhone.replace(/\D/g, '').slice(-10) || String(email || '').trim().toLowerCase()
+      if (!key) return
+      const existing = map.get(key)
+      if (!existing) {
+        map.set(key, {
+          name: String(name || '').trim(),
+          phone: cleanPhone,
+          email: String(email || '').trim(),
+          source,
+        })
+      } else {
+        if (!existing.name && name) existing.name = String(name).trim()
+        if (!existing.email && email) existing.email = String(email).trim()
+        if (!existing.phone && cleanPhone) existing.phone = cleanPhone
+      }
+    }
+
+    for (const u of uRes.rows) {
+      const fullName = `${u.first_name || ''} ${u.last_name || ''}`.trim() || u.username
+      upsert(fullName, u.phone, u.email, 'Account')
+    }
+    for (const a of aRes.rows) upsert(a.recipient_name, a.recipient_phone, '', 'Saved Address')
+    for (const o of oRes.rows) upsert(o.customer_name, o.customer_phone, o.customer_email, 'Online Order')
+    for (const b of bRes.rows) upsert(b.customer_name, b.customer_phone, b.customer_email, 'POS Bill')
+
+    let list = Array.from(map.values())
+    if (q) {
+      const qDigits = q.replace(/\D/g, '')
+      list = list.filter((c) =>
+        c.name.toLowerCase().includes(q) ||
+        c.email.toLowerCase().includes(q) ||
+        c.phone.toLowerCase().includes(q) ||
+        (qDigits && c.phone.replace(/\D/g, '').includes(qDigits))
+      )
+    }
+    res.json({ results: list.slice(0, 50) })
+  } catch (e: any) { res.status(500).json({ error: e.message }) }
+})
+
 // ── POS Products (with category) ─────────────────────────────────────────────
 router.get('/products', auth, async (req: Request, res: Response) => {
   try {

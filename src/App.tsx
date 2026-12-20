@@ -137,6 +137,9 @@ export default function App() {
       {/* Auth */}
       <Route path="/login" element={<Login />} />
 
+      {/* Standalone POS Terminal */}
+      <Route path="/pos" element={<Suspense fallback={<Loading />}><AdminPOS /></Suspense>} />
+
       {/* Admin */}
       <Route path="/admin" element={<Layout />}>
         <Route index element={<Suspense fallback={<Loading />}><AdminDashboard /></Suspense>} />

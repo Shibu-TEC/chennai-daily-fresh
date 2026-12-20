@@ -1,12 +1,12 @@
 {
   "name": "Chennai Daily Fresh",
-  "short_name": "Daily Fresh",
-  "description": "Farm-fresh vegetables, leafy greens & seasonal fruits delivered in 15 minutes across Chennai",
+  "short_name": "Chennai Fresh",
+  "description": "Fresh Vegetables, Fruits, Leafy Greens & Herbs delivered fast in Chennai",
   "start_url": "/",
   "display": "standalone",
   "background_color": "#ffffff",
-  "theme_color": "#3b007a",
-  "orientation": "portrait-primary",
+  "theme_color": "#4A0080",
+  "orientation": "any",
   "icons": [
     {
       "src": "/images/chennai-daily-fresh-logo.jpg",
@@ -20,5 +20,12 @@
       "type": "image/jpeg",
       "purpose": "any maskable"
     }
+  ],
+  "categories": ["shopping", "food"],
+  "shortcuts": [
+    { "name": "POS Billing Terminal", "short_name": "POS", "url": "/pos", "description": "Open offline-ready POS billing" },
+    { "name": "Shop Fresh Produce", "short_name": "Shop", "url": "/", "description": "Browse fresh vegetables & fruits" },
+    { "name": "My Orders", "short_name": "Orders", "url": "/orders", "description": "View your orders" },
+    { "name": "My Account", "short_name": "Account", "url": "/account", "description": "Your account" }
   ]
 }

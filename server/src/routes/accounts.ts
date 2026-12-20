@@ -32,30 +32,94 @@ router.get('/customers', auth, async (req: Request, res: Response) => {
   } catch (e: any) { res.status(500).json({ error: e.message }) }
 })
 
-// Search by phone — must be before /:id
+// Search by phone or query — searches users, saved addresses, orders, and POS bills
 router.get('/customers/search', auth, async (req: Request, res: Response) => {
   try {
-    const { phone } = req.query as any
-    if (!phone) return res.json({ found: false })
-    const { rows } = await query(
-      `SELECT u.*, cs.status AS sub_status, cs.end_date AS sub_end, sp.name AS sub_plan_name
-       FROM users u
-       LEFT JOIN customer_subscriptions cs ON cs.customer_id = u.id
-       LEFT JOIN subscription_plans sp ON sp.id = cs.plan_id
-       WHERE u.phone = $1 LIMIT 1`,
-      [phone]
-    )
-    if (!rows.length) return res.json({ found: false })
-    const u = rows[0]
-    res.json({
-      found: true,
-      customer: {
-        id: u.id,
-        name: `${u.first_name || ''} ${u.last_name || ''}`.trim() || u.username,
-        phone: u.phone,
-        email: u.email,
+    const rawPhone = String(req.query.phone || req.query.q || '').trim()
+    if (!rawPhone) return res.json({ found: false })
+    const digits = rawPhone.replace(/\D/g, '').slice(-10)
+
+    if (digits.length >= 6) {
+      const { rows: uRows } = await query(
+        `SELECT id, username, first_name, last_name, phone, email
+         FROM users
+         WHERE RIGHT(REGEXP_REPLACE(COALESCE(phone,''), '\\D', '', 'g'), 10) = $1
+         LIMIT 1`,
+        [digits]
+      )
+      if (uRows.length) {
+        const u = uRows[0]
+        return res.json({
+          found: true,
+          customer: {
+            id: u.id,
+            name: `${u.first_name || ''} ${u.last_name || ''}`.trim() || u.username,
+            phone: u.phone || rawPhone,
+            email: u.email || '',
+          },
+        })
       }
-    })
+
+      const { rows: aRows } = await query(
+        `SELECT ua.recipient_name, ua.recipient_phone, u.email
+         FROM user_addresses ua
+         LEFT JOIN users u ON u.id = ua.user_id
+         WHERE RIGHT(REGEXP_REPLACE(COALESCE(ua.recipient_phone,''), '\\D', '', 'g'), 10) = $1
+         ORDER BY ua.updated_at DESC LIMIT 1`,
+        [digits]
+      )
+      if (aRows.length) {
+        return res.json({
+          found: true,
+          customer: {
+            id: null,
+            name: aRows[0].recipient_name || '',
+            phone: aRows[0].recipient_phone || rawPhone,
+            email: aRows[0].email || '',
+          },
+        })
+      }
+
+      const { rows: oRows } = await query(
+        `SELECT customer_name, customer_phone, customer_email
+         FROM orders
+         WHERE RIGHT(REGEXP_REPLACE(COALESCE(customer_phone,''), '\\D', '', 'g'), 10) = $1
+         ORDER BY created_at DESC LIMIT 1`,
+        [digits]
+      )
+      if (oRows.length) {
+        return res.json({
+          found: true,
+          customer: {
+            id: null,
+            name: oRows[0].customer_name || '',
+            phone: oRows[0].customer_phone || rawPhone,
+            email: oRows[0].customer_email || '',
+          },
+        })
+      }
+
+      const { rows: bRows } = await query(
+        `SELECT customer_name, customer_phone, customer_email
+         FROM billing_bills
+         WHERE RIGHT(REGEXP_REPLACE(COALESCE(customer_phone,''), '\\D', '', 'g'), 10) = $1
+         ORDER BY created_at DESC LIMIT 1`,
+        [digits]
+      )
+      if (bRows.length) {
+        return res.json({
+          found: true,
+          customer: {
+            id: null,
+            name: bRows[0].customer_name || '',
+            phone: bRows[0].customer_phone || rawPhone,
+            email: bRows[0].customer_email || '',
+          },
+        })
+      }
+    }
+
+    res.json({ found: false })
   } catch (e: any) { res.status(500).json({ error: e.message }) }
 })
 
@@ -117,6 +181,19 @@ router.put('/profile', auth, async (req: Request, res: Response) => {
 })
 
 // ── Addresses ─────────────────────────────────────────────────────────────────
+
+// Admin: update user role (buyer | staff | admin)
+router.patch('/customers/:id/role', auth, async (req: Request, res: Response) => {
+  try {
+    if ((req as any).user.role !== 'admin') return res.status(403).json({ error: 'Admin only' })
+    const role = String(req.body.role || '').toLowerCase()
+    if (!['buyer', 'staff', 'admin'].includes(role)) {
+      return res.status(400).json({ error: 'Invalid role' })
+    }
+    const { rows } = await dualWrite('UPDATE users SET role=$1, updated_at=NOW() WHERE id=$2 RETURNING id, username, email, role', [role, req.params.id])
+    res.json({ ok: true, user: rows[0] })
+  } catch (e: any) { res.status(500).json({ error: e.message }) }
+})
 
 router.get('/addresses', auth, async (req: Request, res: Response) => {
   try {
