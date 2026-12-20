@@ -14,19 +14,19 @@ const upload = multer({ dest: uploadsDir })
 // ── PROMOTIONAL BANNERS ───────────────────────────────────────────────────────
 router.get('/', async (req: Request, res: Response) => {
   try {
-    const { rows } = await query('SELECT * FROM promotional_banners ORDER BY created_at DESC')
+    const { rows } = await query('SELECT * FROM promotional_banners ORDER BY id ASC')
     res.json({ results: rows })
   } catch (e: any) { res.json({ results: [] }) }
 })
 
 router.post('/', auth, upload.single('image'), async (req: Request, res: Response) => {
   try {
-    const { title, subtitle, button_text, link_url, background_color, is_active } = req.body
+    const { title, subtitle, eyebrow, highlight, button_text, link_url, background_color, is_active } = req.body
     const image = req.file ? `/uploads/banners/${req.file.filename}` : null
     const { rows } = await dualWrite(
-      `INSERT INTO promotional_banners (title, subtitle, button_text, link_url, background_color, image, is_active)
-       VALUES ($1,$2,$3,$4,$5,$6,$7) RETURNING *`,
-      [title, subtitle, button_text || 'Shop Now', link_url, background_color || '#2e7d32', image, is_active !== 'false']
+      `INSERT INTO promotional_banners (title, subtitle, eyebrow, highlight, button_text, link_url, background_color, image, is_active)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING *`,
+      [title, subtitle, eyebrow || '', highlight || '', button_text || 'Shop Now', link_url, background_color || '#3B007A', image, is_active !== 'false']
     )
     res.json(rows[0])
   } catch (e: any) { res.status(500).json({ error: e.message }) }
@@ -34,15 +34,15 @@ router.post('/', auth, upload.single('image'), async (req: Request, res: Respons
 
 router.put('/:id', auth, upload.single('image'), async (req: Request, res: Response) => {
   try {
-    const { title, subtitle, button_text, link_url, background_color, is_active } = req.body
+    const { title, subtitle, eyebrow, highlight, button_text, link_url, background_color, is_active } = req.body
     const image = req.file ? '/uploads/banners/' + req.file.filename : null
     let sql: string, params: any[]
     if (image) {
-      sql = 'UPDATE promotional_banners SET title=$1, subtitle=$2, button_text=$3, link_url=$4, background_color=$5, is_active=$6, image=$7 WHERE id=$8 RETURNING *'
-      params = [title, subtitle, button_text, link_url, background_color, is_active !== 'false', image, req.params.id]
+      sql = 'UPDATE promotional_banners SET title=$1, subtitle=$2, eyebrow=$3, highlight=$4, button_text=$5, link_url=$6, background_color=$7, is_active=$8, image=$9 WHERE id=$10 RETURNING *'
+      params = [title, subtitle, eyebrow || '', highlight || '', button_text, link_url, background_color, is_active !== 'false', image, req.params.id]
     } else {
-      sql = 'UPDATE promotional_banners SET title=$1, subtitle=$2, button_text=$3, link_url=$4, background_color=$5, is_active=$6 WHERE id=$7 RETURNING *'
-      params = [title, subtitle, button_text, link_url, background_color, is_active !== 'false', req.params.id]
+      sql = 'UPDATE promotional_banners SET title=$1, subtitle=$2, eyebrow=$3, highlight=$4, button_text=$5, link_url=$6, background_color=$7, is_active=$8 WHERE id=$9 RETURNING *'
+      params = [title, subtitle, eyebrow || '', highlight || '', button_text, link_url, background_color, is_active !== 'false', req.params.id]
     }
     const { rows } = await dualWrite(sql, params)
     res.json(rows[0])

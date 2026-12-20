@@ -1,11 +1,11 @@
-﻿import { useEffect, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Image, Info, Plus } from 'lucide-react'
 
-// These are the built-in banners currently shown on the home page
+// Built-in fallback banners matching the 3 Hero slides
 const BUILTIN_BANNERS = [
-  { id: 'builtin-1', title: 'Fresh Mangoes',  subtitle: 'Farm-picked, naturally ripened',      button_text: 'Shop now', link_url: '/category/202', background_color: '#1b5e20', image: '/media/banners/banner_mango_fresh.webp',  is_active: true, is_builtin: true },
-  { id: 'builtin-2', title: 'Summer Fruits',  subtitle: 'Cool & refreshing, direct from farm', button_text: 'Shop now', link_url: '/category/202', background_color: '#4a148c', image: '/media/banners/banner_watermelon.webp',   is_active: true, is_builtin: true },
-  { id: 'builtin-3', title: 'Exotic Fruits',  subtitle: 'Rare varieties, chemical free',       button_text: 'Shop now', link_url: '/category/202', background_color: '#880e4f', image: '/media/banners/banner_dragon_fruit.webp', is_active: true, is_builtin: true },
+  { id: 'builtin-1', title: 'DELIVERY IN 15 mins', subtitle: 'Freshly cut to order — Mutton, Country Chicken, Broiler, Quail, Rabbit, Duck & Turkey.', button_text: 'Order Fresh Now', link_url: '/categories', background_color: '#12172d', image: '/images/chennai-daily-fresh-logo.jpg', is_active: true, is_builtin: true },
+  { id: 'builtin-2', title: 'FRESHNESS DELIVERED EVERY HOUR!', subtitle: '7am – 1pm & 4pm – 8pm · Never frozen. Hygienically dressed and packed right before dispatch.', button_text: 'Browse All Cuts', link_url: '/categories', background_color: '#d41955', image: '/images/chennai-daily-fresh-logo.jpg', is_active: true, is_builtin: true },
+  { id: 'builtin-3', title: 'Farm-Fresh Mutton & Country Chicken', subtitle: '100% Hygienic · Free-Range · Hand-selected village farm stock with zero chemicals or preservatives.', button_text: 'Shop Country Chicken', link_url: '/search?q=Country%20Chicken', background_color: '#1b5e20', image: '/images/chennai-daily-fresh-logo.jpg', is_active: true, is_builtin: true },
 ]
 
 const req = async (m: string, p: string, b?: any, fd?: FormData) => {
@@ -74,10 +74,13 @@ export default function AdminBanners() {
 
   const openEdit = (b: any) => {
     setForm({
-      title: b.title, subtitle: b.subtitle || '',
-      button_text: b.button_text || 'Shop now',
+      eyebrow: b.eyebrow || '',
+      title: b.title,
+      highlight: b.highlight || '',
+      subtitle: b.subtitle || '',
+      button_text: b.button_text || 'Order Fresh Now',
       link_url: b.link_url || '',
-      background_color: b.background_color || '#1b5e20',
+      background_color: b.background_color || '#12172d',
       is_active: b.is_active !== false
     })
     setImageFile(null)
@@ -117,7 +120,7 @@ export default function AdminBanners() {
 
       {/* Banner preview cards */}
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(300px, 1fr))', gap: 16, marginBottom: 24 }}>
-        {loading ? <div className="loader">Loading→</div> : allBanners.map((b: any) => {
+        {loading ? <div className="loader">Loading…</div> : allBanners.map((b: any) => {
           const imgSrc = b.image?.startsWith('/') ? b.image : b.image ? `/uploads/banners/${b.image}` : null
           return (
             <div key={b.id} style={{
@@ -203,31 +206,49 @@ export default function AdminBanners() {
           <div className="modal" style={{ maxWidth: 520 }} onClick={(e: any) => e.stopPropagation()}>
             <div className="modal-header">
               <h2>{modal === 'add' ? 'Add Banner' : `Edit: ${modal.title}`}</h2>
-              <button className="modal-close" onClick={() => setModal(null)}>→</button>
+              <button className="modal-close" onClick={() => setModal(null)}>×</button>
             </div>
 
             {/* Live preview */}
             <div style={{
-              height: 100, borderRadius: 10, overflow: 'hidden', marginBottom: 16,
-              background: `linear-gradient(to right, rgba(0,0,0,0.85) 0%, rgba(0,0,0,0.5) 60%, rgba(0,0,0,0.1) 100%), ${form.background_color}`,
-              display: 'flex', alignItems: 'center', position: 'relative',
+              height: 112, borderRadius: 12, overflow: 'hidden', marginBottom: 16,
+              background: `linear-gradient(to right, rgba(0,0,0,0.85) 0%, rgba(0,0,0,0.5) 60%, rgba(0,0,0,0.15) 100%), ${form.background_color}`,
+              display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '12px 16px', position: 'relative', gap: 12,
             }}>
-              <div style={{ padding: '12px 16px', color: 'white', position: 'relative', zIndex: 1 }}>
-                <div style={{ fontSize: '0.58rem', textTransform: 'uppercase', opacity: 0.85, marginBottom: 2 }}>Chennai Daily Fresh</div>
-                <div style={{ fontSize: '1rem', fontWeight: 800, marginBottom: 2 }}>{form.title || 'Banner Title'}</div>
-                <div style={{ fontSize: '0.7rem', opacity: 0.88, marginBottom: 6 }}>{form.subtitle || 'Subtitle text'}</div>
+              <div style={{ color: 'white', position: 'relative', zIndex: 1, minWidth: 0, flex: 1 }}>
+                <div style={{ fontSize: '0.58rem', textTransform: 'uppercase', opacity: 0.85, marginBottom: 2 }}>{form.eyebrow || 'Chennai Daily Fresh'}</div>
+                <div style={{ fontSize: '1rem', fontWeight: 800, marginBottom: 2, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{form.title || 'Banner Title'}{form.highlight ? ` · ${form.highlight}` : ''}</div>
+                <div style={{ fontSize: '0.7rem', opacity: 0.88, marginBottom: 6, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{form.subtitle || 'Subtitle text'}</div>
                 <span style={{ background: 'white', color: form.background_color, padding: '2px 10px', borderRadius: 20, fontSize: '0.62rem', fontWeight: 700 }}>
-                  {form.button_text || 'Shop now'} →
+                  {form.button_text || 'Order Fresh Now'} →
                 </span>
               </div>
-              <div style={{ position: 'absolute', top: 8, right: 10, fontSize: '0.7rem', color: 'rgba(255,255,255,0.7)' }}>Live Preview</div>
+              <img
+                src={
+                  imageFile
+                    ? URL.createObjectURL(imageFile)
+                    : (modal?.image ? (modal.image.startsWith('/') ? modal.image : `/uploads/banners/${modal.image}`) : '/images/chennai-daily-fresh-logo.jpg')
+                }
+                alt="Banner preview"
+                style={{ width: 68, height: 68, borderRadius: '50%', objectFit: 'cover', border: '2px solid #fbbf24', flexShrink: 0, position: 'relative', zIndex: 1 }}
+                onError={(e: any) => { e.currentTarget.src = '/images/chennai-daily-fresh-logo.jpg' }}
+              />
+              <div style={{ position: 'absolute', top: 6, right: 10, fontSize: '0.65rem', color: 'rgba(255,255,255,0.7)' }}>Live Preview</div>
             </div>
 
             <form onSubmit={submit} style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
+                <div className="form-group">
+                  <label>Top Eyebrow Tag</label>
+                  <input value={form.eyebrow || ''} onChange={(e: any) => f('eyebrow', e.target.value)} placeholder="e.g. Chennai Daily Fresh" />
+                </div>
+                <div className="form-group">
+                  <label>Highlight Pill</label>
+                  <input value={form.highlight || ''} onChange={(e: any) => f('highlight', e.target.value)} placeholder="e.g. 15 mins" />
+                </div>
                 <div className="form-group" style={{ gridColumn: '1/-1' }}>
                   <label>Title *</label>
-                  <input value={form.title} onChange={(e: any) => f('title', e.target.value)} required placeholder="e.g. Fresh Mangoes" />
+                  <input value={form.title} onChange={(e: any) => f('title', e.target.value)} required placeholder="e.g. DELIVERY IN" />
                 </div>
                 <div className="form-group" style={{ gridColumn: '1/-1' }}>
                   <label>Subtitle</label>
@@ -246,10 +267,24 @@ export default function AdminBanners() {
                   <input value={form.link_url} onChange={(e: any) => f('link_url', e.target.value)} placeholder="/category/202" />
                 </div>
                 <div className="form-group" style={{ gridColumn: '1/-1' }}>
-                  <label>Banner Image</label>
-                  <input type="file" accept="image/*" onChange={(e: any) => setImageFile(e.target.files[0])} />
-                  <div style={{ fontSize: '0.75rem', color: '#888', marginTop: 4 }}>
-                    Recommended: 800→200px or wider. Supports .webp, .jpg, .png
+                  <label>Banner Picture / Logo</label>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+                    <img
+                      src={
+                        imageFile
+                          ? URL.createObjectURL(imageFile)
+                          : (modal?.image ? (modal.image.startsWith('/') ? modal.image : `/uploads/banners/${modal.image}`) : '/images/chennai-daily-fresh-logo.jpg')
+                      }
+                      alt="Current banner"
+                      style={{ width: 52, height: 52, borderRadius: '50%', objectFit: 'cover', border: '2px solid #e5e7eb', flexShrink: 0 }}
+                      onError={(e: any) => { e.currentTarget.src = '/images/chennai-daily-fresh-logo.jpg' }}
+                    />
+                    <div style={{ flex: 1 }}>
+                      <input type="file" accept="image/*" onChange={(e: any) => setImageFile(e.target.files[0])} />
+                      <div style={{ fontSize: '0.74rem', color: '#888', marginTop: 4 }}>
+                        {imageFile ? `Selected: ${imageFile.name}` : modal?.image ? 'Custom image set — upload new file to replace' : 'Using Shop Logo by default — upload any image to replace'}
+                      </div>
+                    </div>
                   </div>
                 </div>
               </div>
@@ -260,7 +295,7 @@ export default function AdminBanners() {
               <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end' }}>
                 <button type="button" className="btn btn-sm" style={{ background: '#eee' }} onClick={() => setModal(null)}>Cancel</button>
                 <button type="submit" className="btn btn-primary btn-sm" disabled={saving}>
-                  {saving ? 'Saving→' : 'Save Banner'}
+                  {saving ? 'Saving…' : 'Save Banner'}
                 </button>
               </div>
             </form>
