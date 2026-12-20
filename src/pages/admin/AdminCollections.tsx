@@ -165,7 +165,7 @@ export default function AdminCollections() {
           </div>
           <div>
             <h1 className="text-xl font-bold text-gray-900">Homepage Categories &amp; Collections</h1>
-            <p className="text-xs text-gray-500">Manage Shop by Age, Shop by Need, and curated storefront collections</p>
+            <p className="text-xs text-gray-500">Manage curated Vegetables &amp; Fruits storefront collections</p>
           </div>
         </div>
         <div className="flex items-center gap-2">
