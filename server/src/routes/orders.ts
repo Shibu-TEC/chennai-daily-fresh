@@ -293,7 +293,7 @@ router.post('/', auth, async (req: Request, res: Response) => {
         await dualWrite(
           'INSERT INTO order_items (order_id,product_id,sku_id,quantity,unit_price,subtotal,item_name) VALUES ($1,NULL,NULL,$2,$3,$4,$5)',
           [order.id, item.qty, item.price, item.price * item.qty, item.name || 'Item']
-        ).catch(() => {})
+        ).catch((e: any) => console.error('[OrderItem non-product]', e.message))
         if (item.package_id) {
           await dualWrite(
             "INSERT INTO package_purchases (customer_id, package_id, amount_paid, status) VALUES ($1,$2,$3,'pending')",
