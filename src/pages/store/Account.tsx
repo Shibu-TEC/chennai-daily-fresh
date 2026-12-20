@@ -119,7 +119,7 @@ export default function Account() {
       req('GET', '/accounts/addresses').then(r => setAddresses(r.results || []))
       req('GET', '/accounts/my-orders').then(r => setOrders(r.results || []))
       req('GET', '/accounts/my-sourcing-requests').then(r => setSourcing(r.results || []))
-      req('GET', '/loyalty/balance').then(r => setLoyalty(r)).catch(() => setLoyalty({ balance: 0, value: '0.00' })); req('GET', '/loyalty/history').then(r => setLoyaltyHistory(r.results || [])).catch(() => {}); const urlRef = new URLSearchParams(window.location.search).get('ref'); if (urlRef) { setRefCodeInput(urlRef.toUpperCase()); setTab('rewards') }
+      req('GET', '/loyalty/balance').then(r => { setLoyalty(r); if (r?.rewards_enabled === false) setTab(t => t === 'rewards' ? 'profile' : t) }).catch(() => setLoyalty({ balance: 0, value: '0.00' })); req('GET', '/settings/site-public').then(s => { if (s?.rewards_enabled === false) { setLoyalty((p: any) => ({ ...(p || {}), rewards_enabled: false })); setTab(t => t === 'rewards' ? 'profile' : t) } }).catch(() => {}); req('GET', '/loyalty/history').then(r => setLoyaltyHistory(r.results || [])).catch(() => {}); const urlRef = new URLSearchParams(window.location.search).get('ref'); if (urlRef) { setRefCodeInput(urlRef.toUpperCase()); setTab('rewards') }
       req('GET', '/referrals/my-code').then(r => setReferral(r)).catch(() => setReferral({ code: 'ERROR', times_used: 0 }))
     }
   }, [user])
@@ -340,7 +340,7 @@ export default function Account() {
       )}
 
       {/* Rewards Tab */}
-      {tab === 'rewards' && (
+      {tab === 'rewards' && loyalty?.rewards_enabled !== false && (
         <div className="space-y-4">
           {/* Loyalty Points Card */}
           <div className="bg-gradient-to-r from-yellow-50 to-amber-50 rounded-2xl border border-yellow-200 p-5">

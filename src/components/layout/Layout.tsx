@@ -35,6 +35,8 @@ const navSections = [
     { path: '/admin/subscription-plans', label: 'Subscription Plans', icon: CreditCard },
     { path: '/admin/milk-subscriptions', label: 'Daily Veggie Boxes', icon: Truck },
     { path: '/admin/community', label: 'Community', icon: Sparkles },
+    { path: '/admin/loyalty', label: 'Loyalty & Rewards', icon: Gift },
+    { path: '/admin/referrals', label: 'Referrals', icon: Sparkles },
     { path: '/admin/support-chats', label: 'Support Chats', icon: MessageSquare },
     { path: '/admin/sourcing', label: 'Bulk / Custom Orders', icon: Package },
   ]},
