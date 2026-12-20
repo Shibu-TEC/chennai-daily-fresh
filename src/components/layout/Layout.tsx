@@ -1,6 +1,6 @@
 import { useState, useRef, useLayoutEffect, useEffect } from 'react'
 import { Outlet, Link, useLocation, useNavigate } from 'react-router-dom'
-import { LayoutDashboard, Package, ShoppingCart, Users, CreditCard, Settings, LogOut, Menu, X, Store, BarChart3, FileText, Upload, Image, Tag, Mail, MessageSquare, Shield, Gift, Layers, Monitor, HardDrive, Truck, Sparkles } from 'lucide-react'
+import { LayoutDashboard, Package, ShoppingCart, Users, CreditCard, Settings, LogOut, Menu, X, Store, BarChart3, FileText, Upload, Image, Tag, Mail, MessageSquare, Shield, Gift, Layers, Monitor, HardDrive, Truck, Sparkles, Star } from 'lucide-react'
 import { useAuth } from '../../context/AuthContext'
 import BuildinbloczSignature from '../BuildinbloczSignature'
 
@@ -16,6 +16,7 @@ const navSections = [
     { path: '/admin/products', label: 'Products', icon: Package },
     { path: '/admin/categories', label: 'Categories', icon: Tag },
     { path: '/admin/collections', label: 'Collections', icon: Layers },
+    { path: '/admin/featured', label: 'Featured Products', icon: Star },
     { path: '/admin/stock', label: 'Stock', icon: Package },
     { path: '/admin/banners', label: 'Banners', icon: Image },
     { path: '/admin/packages', label: 'Packages', icon: Gift },

@@ -43,7 +43,7 @@ export default function AdminFeaturedCollection() {
     <div>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 20 }}>
         <h1 style={{ fontSize: '1.4rem', fontWeight: 800, margin: 0 }}>⭐ Featured Collection</h1>
-        <span style={{ background: '#2e7d32', color: '#fff', padding: '4px 12px', borderRadius: 20, fontSize: '0.82rem', fontWeight: 600 }}>
+        <span style={{ background: '#d41955', color: '#fff', padding: '4px 12px', borderRadius: 20, fontSize: '0.82rem', fontWeight: 600 }}>
           {featured.length} featured
         </span>
       </div>
@@ -62,10 +62,10 @@ export default function AdminFeaturedCollection() {
           {filtered.map((p: any) => {
             const isFeatured = featured.includes(p.id)
             return (
-              <div key={p.id} className="card" style={{ border: isFeatured ? '2px solid #2e7d32' : '2px solid #eee', position: 'relative' }}>
+              <div key={p.id} className="card" style={{ border: isFeatured ? '2px solid #d41955' : '2px solid #eee', position: 'relative' }}>
                 {isFeatured && (
-                  <div style={{ position: 'absolute', top: 8, right: 8, background: '#2e7d32', color: '#fff', borderRadius: 20, padding: '2px 8px', fontSize: '0.72rem', fontWeight: 700 }}>
-                    ⭐ Featured
+                  <div style={{ position: 'absolute', top: 8, right: 8, background: '#d41955', color: '#fff', borderRadius: 20, padding: '2px 8px', fontSize: '0.72rem', fontWeight: 700 }}>
+                    ✓ Featured
                   </div>
                 )}
                 {p.image_url && (
@@ -73,7 +73,7 @@ export default function AdminFeaturedCollection() {
                 )}
                 <div style={{ fontWeight: 600, fontSize: '0.9rem', marginBottom: 2 }}>{p.name}</div>
                 {p.name_tamil && <div style={{ fontSize: '0.8rem', color: '#888', marginBottom: 4 }}>{p.name_tamil}</div>}
-                <div style={{ fontSize: '0.85rem', color: '#2e7d32', fontWeight: 700, marginBottom: 10 }}>₹{p.price}</div>
+                <div style={{ fontSize: '0.85rem', color: '#d41955', fontWeight: 700, marginBottom: 10 }}>₹{p.price}</div>
                 <button
                   className={`btn btn-sm ${isFeatured ? 'btn-danger' : 'btn-primary'}`}
                   style={{ width: '100%' }}
