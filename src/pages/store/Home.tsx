@@ -337,7 +337,13 @@ function ProductCard({ p, compact = false }: { p: any; compact?: boolean }) {
 export default function Home() {
   const [categories, setCategories] = useState<any[]>([])
   const [products, setProducts] = useState<any[]>([])
-  const [banners, setBanners] = useState<any[]>([])
+  const [banners, setBanners] = useState<any[]>(() => {
+    try {
+      const raw = localStorage.getItem('cdf_home_banners_cache')
+      return raw ? JSON.parse(raw) : []
+    } catch { return [] }
+  })
+  const [bannersLoaded, setBannersLoaded] = useState(false)
   const [slideIdx, setSlideIdx] = useState(0)
   const [testimonials, setTestimonials] = useState<any[]>([])
   const [activeFilter, setActiveFilter] = useState<string>('All')
@@ -359,8 +365,9 @@ export default function Home() {
 
     api.get('/banners').then(r => {
       const active = (r.data.results || []).filter((b: any) => b.is_active)
-      if (active.length) setBanners(active)
-    }).catch(() => {})
+      setBanners(active)
+      try { localStorage.setItem('cdf_home_banners_cache', JSON.stringify(active)) } catch {}
+    }).catch(() => {}).finally(() => setBannersLoaded(true))
 
     api.get('/settings/testimonials/public').then(r => {
       if (r.data.results?.length) setTestimonials(r.data.results)
@@ -446,6 +453,8 @@ export default function Home() {
                   </span>
                 </div>
               </div>
+            ) : !bannersLoaded ? (
+              <div className="min-h-[200px] sm:min-h-[260px] lg:aspect-[2.6/1] bg-gradient-to-r from-[#3B007A] via-[#5B11A8] to-[#7C22CE] animate-pulse" />
             ) : (
               (() => {
                 const slide = DEFAULT_HERO_SLIDES[slideIdx % DEFAULT_HERO_SLIDES.length]
