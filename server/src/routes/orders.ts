@@ -270,6 +270,19 @@ router.post('/', auth, async (req: Request, res: Response) => {
 
     // Create order items
     for (const item of items) {
+      if (!item.product_id || Number(item.product_id) <= 0) {
+        await dualWrite(
+          'INSERT INTO order_items (order_id,product_id,sku_id,quantity,unit_price,subtotal) VALUES ($1,NULL,NULL,$2,$3,$4)',
+          [order.id, item.qty, item.price, item.price * item.qty]
+        ).catch(() => {})
+        if (item.package_id) {
+          await dualWrite(
+            "INSERT INTO package_purchases (customer_id, package_id, amount_paid, status) VALUES ($1,$2,$3,'pending')",
+            [(req as any).user.id, item.package_id, item.price * item.qty]
+          ).catch(() => {})
+        }
+        continue
+      }
       let skuId = item.sku_id
       if (!skuId) {
         const { rows: skus } = await query('SELECT id FROM skus WHERE product_id=$1 AND is_active=true LIMIT 1', [item.product_id])

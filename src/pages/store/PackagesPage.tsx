@@ -1,7 +1,7 @@
 import { usePageMeta } from '../../hooks/usePageMeta'
 import { useEffect, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
-import { ArrowLeft, Gift, Truck, Tag, ChevronRight, ShoppingBag } from 'lucide-react'
+import { ArrowLeft, Gift, Truck, Tag, ChevronRight, ShoppingBag, X } from 'lucide-react'; import { useCart } from '../../context/CartContext'
 import api from '../../services/api'
 import { useAuth } from '../../context/AuthContext'
 
@@ -9,7 +9,7 @@ export default function PackagesPage() {
   usePageMeta('Combo Packs & Deals | Chennai Daily Fresh', 'Value combo packs of fresh products, delivered in 15 minutes.', '/packages')
   const [packages, setPackages] = useState<any[]>([])
   const [loading, setLoading] = useState(true)
-  const [error, setError] = useState('')
+  const [error, setError] = useState(''); const [selectedPkg, setSelectedPkg] = useState<any>(null); const { addItem } = useCart()
   const { user } = useAuth()
   const navigate = useNavigate()
 
@@ -21,9 +21,9 @@ export default function PackagesPage() {
   }, [])
 
   const handleSubscribe = (pkg: any) => {
-    if (!user) { navigate('/login'); return }
-    // Navigate to subscriptions page or open chat for package inquiry
-    navigate('/chat')
+    setSelectedPkg(pkg)
+
+
   }
 
   if (loading) return (
@@ -144,11 +144,11 @@ export default function PackagesPage() {
                 <div className="flex items-center justify-between">
                   <div>
                     <div className="flex items-baseline gap-1.5">
-                      <span className="text-xl font-extrabold text-brand-600">₹{finalPrice}</span>
-                      {saved > 0 && <span className="text-sm text-gray-400 line-through">₹{pkg.base_price}</span>}
+                      <span className="text-xl font-extrabold text-brand-600">₹{Number(finalPrice).toFixed(2)}</span>
+                      {saved > 0 && <span className="text-sm text-gray-400 line-through">₹{Number(pkg.base_price).toFixed(2)}</span>}
                     </div>
                     {saved > 0 && (
-                      <p className="text-[10px] text-brand-500 font-semibold">You save ₹{saved}</p>
+                      <p className="text-[10px] text-brand-500 font-semibold">You save ₹{Number(saved).toFixed(2)}</p>
                     )}
                   </div>
                   <button onClick={() => handleSubscribe(pkg)}
@@ -162,6 +162,7 @@ export default function PackagesPage() {
         })}
       </div>
 
+      {selectedPkg && (<div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/50 p-3" onClick={() => setSelectedPkg(null)}><div className="bg-white rounded-2xl w-full max-w-md p-5 max-h-[85vh] overflow-y-auto space-y-3" onClick={e => e.stopPropagation()}><div className="flex items-start justify-between gap-2"><div><h3 className="text-base font-bold text-gray-900">{selectedPkg.name}</h3><div className="flex flex-wrap gap-1.5 mt-1.5"><span className="px-2 py-0.5 bg-rose-50 text-brand-600 text-[11px] font-semibold rounded-full">{selectedPkg.min_weight_kg}–{selectedPkg.max_weight_kg || '?'} kg</span>{selectedPkg.free_delivery && <span className="px-2 py-0.5 bg-blue-50 text-blue-700 text-[11px] font-semibold rounded-full">Free Delivery</span>}{selectedPkg.discount_percentage > 0 && <span className="px-2 py-0.5 bg-red-50 text-red-600 text-[11px] font-bold rounded-full">{selectedPkg.discount_percentage}% OFF</span>}</div></div><button onClick={() => setSelectedPkg(null)} className="p-1 rounded-lg hover:bg-gray-100"><X className="w-5 h-5 text-gray-400" /></button></div>{selectedPkg.description && <p className="text-xs text-gray-600 leading-relaxed" dangerouslySetInnerHTML={{ __html: selectedPkg.description.replace(/<[^>]*>/g, '') }} />}{selectedPkg.allowed_products?.length > 0 && (<div><p className="text-[11px] font-bold text-gray-500 uppercase mb-1.5">Included Products</p><div className="flex flex-wrap gap-1.5">{selectedPkg.allowed_products.map((p: any) => (<span key={p.id} className="px-2.5 py-1 bg-gray-100 text-gray-700 text-xs rounded-full">{p.name}</span>))}</div></div>)}<div className="pt-2 border-t border-gray-100 flex items-center justify-between"><div><div className="flex items-baseline gap-2"><span className="text-2xl font-extrabold text-brand-600">₹{Number(selectedPkg.final_price || selectedPkg.base_price).toFixed(2)}</span>{Number(selectedPkg.base_price) > Number(selectedPkg.final_price || selectedPkg.base_price) && <span className="text-sm text-gray-400 line-through">₹{Number(selectedPkg.base_price).toFixed(2)}</span>}</div>{Number(selectedPkg.base_price) > Number(selectedPkg.final_price || selectedPkg.base_price) && <p className="text-xs text-emerald-600 font-semibold">You save ₹{(Number(selectedPkg.base_price) - Number(selectedPkg.final_price || selectedPkg.base_price)).toFixed(2)}</p>}</div><button type="button" onClick={() => { const fp = Number(selectedPkg.final_price || selectedPkg.base_price); addItem({ id: -1000 - Number(selectedPkg.id), package_id: Number(selectedPkg.id), name: selectedPkg.name, price: fp, base_price_value: Number(selectedPkg.base_price), image_url: selectedPkg.image ? (selectedPkg.image.startsWith('/') ? selectedPkg.image : `/uploads/packages/${selectedPkg.image}`) : '/images/chennai-daily-fresh-logo.jpg', unit: 'pack' }, 1); setSelectedPkg(null); navigate('/cart') }} className="flex items-center gap-2 px-5 py-3 bg-brand-500 text-white text-sm font-bold rounded-xl hover:bg-brand-600"><ShoppingBag className="w-4 h-4" /> Add &amp; Checkout</button></div></div></div>)}
       {/* CTA to chat */}
       <div className="px-4 pb-4">
         <div className="bg-amber-50 border border-amber-200 rounded-2xl p-4 flex items-center justify-between">
