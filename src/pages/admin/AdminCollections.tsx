@@ -179,28 +179,6 @@ export default function AdminCollections() {
         </div>
       </div>
 
-      {/* Section Filter Pills */}
-      <div className="flex flex-wrap gap-2 mb-5">
-        {[
-          { key: 'all', label: `All (${collections.length})` },
-          { key: 'age_group', label: `Shop by Age (${collections.filter(c => c.home_section === 'age_group').length})` },
-          { key: 'shop_by_need', label: `Shop by Need (${collections.filter(c => c.home_section === 'shop_by_need').length})` },
-          { key: 'general', label: `General (${collections.filter(c => !c.home_section || c.home_section === 'general').length})` },
-        ].map(tab => (
-          <button
-            key={tab.key}
-            onClick={() => setSectionFilter(tab.key)}
-            className={`px-3.5 py-1.5 rounded-full text-xs font-semibold transition-colors ${
-              sectionFilter === tab.key
-                ? 'bg-brand-500 text-white shadow-sm'
-                : 'bg-white border border-gray-200 text-gray-600 hover:bg-gray-50'
-            }`}
-          >
-            {tab.label}
-          </button>
-        ))}
-      </div>
-
       {/* Collections Grid */}
       {loading ? (
         <div className="flex items-center justify-center py-20 text-gray-400">Loading…</div>
@@ -273,22 +251,11 @@ export default function AdminCollections() {
                 <input value={form.subtitle} onChange={(e: any) => f('subtitle', e.target.value)} placeholder="e.g. Healthy morning meals"
                   className="w-full px-3 py-2.5 border border-gray-200 rounded-xl text-sm focus:ring-2 focus:ring-brand-500 focus:border-transparent outline-none" />
               </div>
-              <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-xs font-semibold text-gray-700 mb-1">Homepage Section</label>
-                  <select value={form.home_section} onChange={(e: any) => f('home_section', e.target.value)}
-                    className="w-full px-3 py-2.5 border border-gray-200 rounded-xl text-sm bg-white focus:ring-2 focus:ring-brand-500 focus:border-transparent outline-none">
-                    <option value="age_group">Shop by Age</option>
-                    <option value="shop_by_need">Shop by Need</option>
-                    <option value="general">General / Other</option>
-                  </select>
-                </div>
-                <div>
-                  <label className="block text-xs font-semibold text-gray-700 mb-1">Badge (e.g. 6m+)</label>
-                  <input value={form.badge} onChange={(e: any) => f('badge', e.target.value)} placeholder="6m+, 12m+…"
+                  <label className="block text-xs font-semibold text-gray-700 mb-1">Badge (optional)</label>
+                  <input value={form.badge} onChange={(e: any) => f('badge', e.target.value)} placeholder="e.g. Fresh, Popular"
                     className="w-full px-3 py-2.5 border border-gray-200 rounded-xl text-sm focus:ring-2 focus:ring-brand-500 focus:border-transparent outline-none" />
                 </div>
-              </div>
               <div className="flex gap-3">
                 <div className="flex-1">
                   <label className="block text-xs font-semibold text-gray-700 mb-1">Icon Style</label>
