@@ -23,7 +23,7 @@ router.get('/', async (req: Request, res: Response) => {
     // Get allowed products for each package
     for (const pkg of rows) {
       const { rows: prods } = await query(
-        `SELECT p.id, p.name, p.name_tamil FROM package_deal_products pdp
+        `SELECT p.id, p.name, p.name_tamil, p.image_url, p.price, p.unit FROM package_deal_products pdp
          JOIN products p ON p.id = pdp.product_id WHERE pdp.package_id = $1`,
         [pkg.id]
       )
@@ -43,7 +43,7 @@ router.get('/all', auth, async (req: Request, res: Response) => {
     `)
     for (const pkg of rows) {
       const { rows: prods } = await query(
-        `SELECT p.id, p.name FROM package_deal_products pdp
+        `SELECT p.id, p.name, p.name_tamil, p.image_url, p.price, p.unit FROM package_deal_products pdp
          JOIN products p ON p.id = pdp.product_id WHERE pdp.package_id = $1`,
         [pkg.id]
       )
