@@ -100,7 +100,12 @@ export default function Cart() {
         setPincodeResult(data)
         if (data.lat && data.lng) setDeliveryCoords({ lat: data.lat, lng: data.lng })
         if (!preserveAddress && data.in_range && data.area_label) {
-          setForm(prev => ({ ...prev, address: data.area_label }))
+          setForm(prev => ({
+            ...prev,
+            address: data.area_label,
+            city: data.city || prev.city,
+            state: data.state || prev.state,
+          }))
         }
         setRangeStatus({
           name: `Pincode ${pin}`,

@@ -232,7 +232,7 @@ router.get('/check-pincode', async (req: Request, res: Response) => {
     }
 
     const geoRes = await fetch(
-      `https://nominatim.openstreetmap.org/search?postalcode=${encodeURIComponent(pincode)}&country=India&format=json&limit=1`,
+      `https://nominatim.openstreetmap.org/search?postalcode=${encodeURIComponent(pincode)}&country=India&format=json&addressdetails=1&limit=1`,
       { headers: { 'User-Agent': 'ChennaiDailyFresh/1.0' } }
     )
     const geoJson: any = await geoRes.json().catch(() => [])
@@ -243,6 +243,9 @@ router.get('/check-pincode', async (req: Request, res: Response) => {
     const custLat = parseFloat(geoJson[0].lat)
     const custLng = parseFloat(geoJson[0].lon)
     const areaLabel = String(geoJson[0].display_name || pincode)
+    const addrObj = geoJson[0].address || {}
+    const detectedCity = String(addrObj.city || addrObj.town || addrObj.state_district || '')
+    const detectedState = String(addrObj.state || '')
 
     const { rows } = await query(
       'SELECT store_area_name, store_lat, store_lng, max_delivery_km, service_zones FROM delivery_settings LIMIT 1'
@@ -286,6 +289,8 @@ router.get('/check-pincode', async (req: Request, res: Response) => {
       lat: Number(custLat.toFixed(6)),
       lng: Number(custLng.toFixed(6)),
       area_label: areaLabel,
+      city: detectedCity,
+      state: detectedState,
       message: bestMatch.in_range
         ? `Pincode ${pincode} is ${distRounded} km from ${bestMatch.name} (within ${bestMatch.radius_km} km radius)`
         : `Pincode ${pincode} is ${distRounded} km from ${bestMatch.name} — outside our ${bestMatch.radius_km} km delivery radius.`,
