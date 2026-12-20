@@ -3,9 +3,9 @@ import { Image, Info, Plus } from 'lucide-react'
 
 // Built-in fallback banners matching the 3 Hero slides
 const BUILTIN_BANNERS = [
-  { id: 'builtin-1', title: 'DELIVERY IN 15 mins', subtitle: 'Freshly cut to order — Mutton, Country Chicken, Broiler, Quail, Rabbit, Duck & Turkey.', button_text: 'Order Fresh Now', link_url: '/categories', background_color: '#12172d', image: '/images/chennai-daily-fresh-logo.jpg', is_active: true, is_builtin: true },
-  { id: 'builtin-2', title: 'FRESHNESS DELIVERED EVERY HOUR!', subtitle: '7am – 1pm & 4pm – 8pm · Never frozen. Hygienically dressed and packed right before dispatch.', button_text: 'Browse All Cuts', link_url: '/categories', background_color: '#d41955', image: '/images/chennai-daily-fresh-logo.jpg', is_active: true, is_builtin: true },
-  { id: 'builtin-3', title: 'Farm-Fresh Mutton & Country Chicken', subtitle: '100% Hygienic · Free-Range · Hand-selected village farm stock with zero chemicals or preservatives.', button_text: 'Shop Country Chicken', link_url: '/search?q=Country%20Chicken', background_color: '#1b5e20', image: '/images/chennai-daily-fresh-logo.jpg', is_active: true, is_builtin: true },
+  { id: 'builtin-1', title: 'FRESH PRODUCE IN', eyebrow: 'CHENNAI DAILY FRESH · EXPRESS', highlight: '15 mins', subtitle: 'Farm-fresh vegetables, crisp keerai, and naturally ripened fruits at your doorstep.', button_text: 'Shop Fresh Now', link_url: '/categories', background_color: '#3B007A', image: '/images/chennai-daily-fresh-logo.jpg', is_active: true, is_builtin: true },
+  { id: 'builtin-2', title: 'HARVESTED AT DAWN, DELIVERED FRESH', eyebrow: 'KOYAMBEDU & HOSUR MORNING HARVEST', highlight: '6:00 AM – 10:00 PM Daily', subtitle: 'Direct from Tamil Nadu farms. Triple-checked for crispness and zero chemicals.', button_text: 'Browse Vegetables', link_url: '/search?q=Tomato', background_color: '#064E3B', image: '/images/chennai-daily-fresh-logo.jpg', is_active: true, is_builtin: true },
+  { id: 'builtin-3', title: 'Sweet Seasonal Fruits & Exotic Salads', eyebrow: '100% CARBIDE-FREE FRUITS', highlight: 'Up to 30% OFF Today', subtitle: 'Banganapalli mangoes, Yelakki bananas, pomegranates, broccoli & avocados.', button_text: 'Explore Fruits', link_url: '/search?q=Banana', background_color: '#831843', image: '/images/chennai-daily-fresh-logo.jpg', is_active: true, is_builtin: true },
 ]
 
 const req = async (m: string, p: string, b?: any, fd?: FormData) => {
@@ -132,22 +132,17 @@ export default function AdminBanners() {
               {/* Banner preview */}
               <div style={{
                 height: 120, position: 'relative',
-                background: `linear-gradient(to right, rgba(0,0,0,0.85) 0%, rgba(0,0,0,0.6) 60%, rgba(0,0,0,0.1) 100%), ${b.background_color}`,
-                display: 'flex', alignItems: 'center',
+                background: `linear-gradient(to right, rgba(0,0,0,0.65) 0%, rgba(0,0,0,0.35) 60%, rgba(0,0,0,0.1) 100%), ${b.background_color}`,
+                display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '12px 16px', gap: 12,
               }}>
-                {imgSrc && (
-                  <img src={imgSrc} alt={b.title}
-                    style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'cover', opacity: 0.5 }}
-                    onError={(e: any) => e.target.style.display = 'none'} />
-                )}
-                <div style={{ position: 'relative', zIndex: 1, padding: '12px 16px', color: 'white' }}>
+                <div style={{ position: 'relative', zIndex: 1, color: 'white', minWidth: 0, flex: 1 }}>
                   <div style={{ fontSize: '0.58rem', textTransform: 'uppercase', letterSpacing: '0.1em', opacity: 0.85, marginBottom: 3 }}>
-                    Chennai Daily Fresh
+                    {b.eyebrow || 'Chennai Daily Fresh'}
                   </div>
-                  <div style={{ fontSize: '1rem', fontWeight: 800, marginBottom: 2, textShadow: '0 2px 4px rgba(0,0,0,0.8)' }}>
-                    {b.title}
+                  <div style={{ fontSize: '1rem', fontWeight: 800, marginBottom: 2, textShadow: '0 2px 4px rgba(0,0,0,0.8)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                    {b.title}{b.highlight ? ` · ${b.highlight}` : ''}
                   </div>
-                  <div style={{ fontSize: '0.7rem', opacity: 0.9, marginBottom: 8, textShadow: '0 1px 3px rgba(0,0,0,0.8)' }}>
+                  <div style={{ fontSize: '0.7rem', opacity: 0.9, marginBottom: 8, textShadow: '0 1px 3px rgba(0,0,0,0.8)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                     {b.subtitle}
                   </div>
                   <span style={{
@@ -158,6 +153,12 @@ export default function AdminBanners() {
                     {b.button_text} →
                   </span>
                 </div>
+                <img
+                  src={imgSrc || '/images/chennai-daily-fresh-logo.jpg'}
+                  alt={b.title}
+                  style={{ width: 68, height: 68, borderRadius: '50%', objectFit: 'cover', border: '2px solid #fbbf24', flexShrink: 0, position: 'relative', zIndex: 1 }}
+                  onError={(e: any) => { e.currentTarget.src = '/images/chennai-daily-fresh-logo.jpg' }}
+                />
 
                 {/* Status badge */}
                 <div style={{ position: 'absolute', top: 8, right: 8 }}>
