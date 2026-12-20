@@ -1,7 +1,7 @@
-import { usePageMeta } from '../../hooks/usePageMeta'
+﻿import { usePageMeta } from '../../hooks/usePageMeta'
 import { useState, useEffect } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
-import { Plus, Minus, Trash2, ShoppingBag, ArrowLeft, Truck, Calendar, ChevronRight, X, CheckCircle, Tag, Locate, AlertTriangle } from 'lucide-react'
+import { Plus, Minus, Trash2, ShoppingBag, ArrowLeft, Truck, Calendar, ChevronRight, X, CheckCircle, Tag, Locate, MapPin, AlertTriangle } from 'lucide-react'
 import { useCart } from '../../context/CartContext'
 import { useAuth } from '../../context/AuthContext'
 
@@ -14,7 +14,7 @@ function StepBar({ step }: { step: number }) {
         <div key={s} className="flex items-center gap-2">
           <div className={`flex items-center gap-1.5 ${i < step ? 'text-brand-500' : i === step ? 'text-brand-600' : 'text-gray-300'}`}>
             <div className={`w-6 h-6 rounded-full flex items-center justify-center text-[10px] font-bold border-2 ${i < step ? 'bg-brand-500 border-brand-500 text-white' : i === step ? 'border-brand-500 text-brand-600' : 'border-gray-200 text-gray-300'}`}>
-              {i < step ? '' : i + 1}
+              {i < step ? '✓' : i + 1}
             </div>
             <span className="text-xs font-medium hidden sm:block">{s}</span>
           </div>
@@ -45,20 +45,27 @@ export default function Cart() {
   const [subDiscount, setSubDiscount] = useState<any>(null)
 
   // Checkout form
-  const [form, setForm] = useState({ name: '', phone: '', email: '', address: '', doorNo: '', landmark: '', notes: '', payment_method: 'cod' })
-  const [recipientMode, setRecipientMode] = useState<'self' | 'someone_else'>('self')
-  const [addressTag, setAddressTag] = useState<'Home' | 'Work' | 'Other'>('Home')
-  const [savedAddresses, setSavedAddresses] = useState<Record<string, any>>(() => {
-    try { return JSON.parse(localStorage.getItem('chennai_daily_fresh_saved_addresses') || '{}') } catch { return {} }
-  })
-  const [pincodeQuery, setPincodeQuery] = useState('')
-  const [checkingPincode, setCheckingPincode] = useState(false)
-  const [pincodeMsg, setPincodeMsg] = useState('')
+  const [form, setForm] = useState({ name: '', phone: '', email: '', doorNo: '', address: '', notes: '', payment_method: 'cod' })
   const [errors, setErrors] = useState<any>({})
   const [placing, setPlacing] = useState(false)
   const [order, setOrder] = useState<any>(null)
   const [razorpayKey, setRazorpayKey] = useState<string | null>(null)
   const [locatingAddr, setLocatingAddr] = useState(false)
+  const [savedAddresses, setSavedAddresses] = useState<any[]>([])
+  const [selectedAddrId, setSelectedAddrId] = useState<number | 'new'>('new')
+  const [saveAddrEnabled, setSaveAddrEnabled] = useState(true)
+  const [saveAddrLabel, setSaveAddrLabel] = useState<'Home' | 'Work' | 'Other'>('Home')
+  const [deliveryMode, setDeliveryMode] = useState<'gps' | 'pincode'>('gps')
+  const [deliveryPincode, setDeliveryPincode] = useState('')
+  const [checkingPincode, setCheckingPincode] = useState(false)
+  const [pincodeResult, setPincodeResult] = useState<any>(null)
+  const [deliveryCoords, setDeliveryCoords] = useState<{ lat: number; lng: number } | null>(() => {
+    try {
+      const raw = localStorage.getItem('chennai_daily_fresh_location_data')
+      const parsed = raw ? JSON.parse(raw) : null
+      return parsed?.lat && parsed?.lng ? { lat: parsed.lat, lng: parsed.lng } : null
+    } catch { return null }
+  })
   const [rangeStatus, setRangeStatus] = useState<any>(() => {
     try {
       const raw = localStorage.getItem('chennai_daily_fresh_location_data')
@@ -67,10 +74,50 @@ export default function Cart() {
   })
 
   useEffect(() => {
-    const onLoc = (ev: any) => setRangeStatus(ev.detail)
+    const onLoc = (ev: any) => {
+      setRangeStatus(ev.detail)
+      if (ev.detail?.lat && ev.detail?.lng) setDeliveryCoords({ lat: ev.detail.lat, lng: ev.detail.lng })
+      if (ev.detail?.in_range === false) setDeliveryMode('pincode')
+    }
     window.addEventListener('vfm:location-updated', onLoc)
     return () => window.removeEventListener('vfm:location-updated', onLoc)
   }, [])
+
+  const checkPincodeRange = async (pinRaw?: string) => {
+    const pin = (pinRaw ?? deliveryPincode).trim()
+    if (!/^\d{6}$/.test(pin)) {
+      setPincodeResult({ in_range: false, error: 'Enter a valid 6-digit pincode' })
+      return
+    }
+    setCheckingPincode(true)
+    try {
+      const res = await fetch(`/api/delivery/check-pincode?pincode=${encodeURIComponent(pin)}`)
+      const data = await res.json()
+      if (!res.ok) {
+        setPincodeResult({ in_range: false, error: data.error || 'Could not verify pincode' })
+      } else {
+        setPincodeResult(data)
+        if (data.lat && data.lng) setDeliveryCoords({ lat: data.lat, lng: data.lng })
+        if (data.in_range && data.area_label) {
+          setForm(prev => ({ ...prev, address: data.area_label }))
+        }
+        setRangeStatus({
+          name: `Pincode ${pin}`,
+          lat: data.lat,
+          lng: data.lng,
+          in_range: data.in_range !== false,
+          distance_km: data.distance_km,
+          max_km: data.max_km,
+          nearest_zone: data.nearest_zone,
+          message: data.message,
+        })
+      }
+    } catch {
+      setPincodeResult({ in_range: false, error: 'Unable to check pincode right now' })
+    } finally {
+      setCheckingPincode(false)
+    }
+  }
 
   const detectAddressGps = () => {
     if (!navigator.geolocation) { alert('GPS location not supported by this browser'); return }
@@ -85,21 +132,28 @@ export default function Cart() {
             fetch(`/api/delivery/check-range?lat=${lat}&lng=${lng}`).then(r => r.json()).catch(() => ({ in_range: true })),
           ])
           const fullAddr = nomRes?.display_name || `${lat}, ${lng}`
-          const inRange = rangeRes.in_range !== false
-          if (inRange) {
-            setForm(prev => ({ ...prev, address: fullAddr }))
-          }
+          const detectedPin = nomRes?.address?.postcode ? String(nomRes.address.postcode).replace(/\D/g, '').slice(0, 6) : ''
+          setDeliveryCoords({ lat, lng })
+          if (detectedPin) setDeliveryPincode(detectedPin)
           const shortName = nomRes?.address?.suburb || nomRes?.address?.city || nomRes?.address?.town || 'Current Location'
           const meta = {
             name: shortName,
             lat,
             lng,
-            in_range: inRange,
+            in_range: rangeRes.in_range !== false,
             distance_km: rangeRes.distance_km,
             max_km: rangeRes.max_km,
+            nearest_zone: rangeRes.nearest_zone,
             message: rangeRes.message,
           }
           setRangeStatus(meta)
+          if (meta.in_range) {
+            setDeliveryMode('gps')
+            setForm(prev => ({ ...prev, address: fullAddr }))
+          } else {
+            setDeliveryMode('pincode')
+            setPincodeResult(null)
+          }
           localStorage.setItem('chennai_daily_fresh_location', shortName)
           localStorage.setItem('chennai_daily_fresh_location_data', JSON.stringify(meta))
           window.dispatchEvent(new CustomEvent('vfm:location-updated', { detail: meta }))
@@ -107,60 +161,64 @@ export default function Cart() {
           setLocatingAddr(false)
         }
       },
-      () => { setLocatingAddr(false); alert('Location access denied. Please enter your area pincode or address below.') },
+      () => { setLocatingAddr(false); alert('Location access denied. Please enter your address manually.') },
       { enableHighAccuracy: true, timeout: 10000 }
     )
-  }
-
-  const checkDeliveryPincode = async (e?: React.FormEvent) => {
-    if (e) e.preventDefault()
-    const q = pincodeQuery.trim()
-    if (!q) return
-    setCheckingPincode(true)
-    setPincodeMsg('')
-    try {
-      const searchQ = /^\d{6}$/.test(q) ? `${q}, Tamil Nadu, India` : `${q}, Chennai, India`
-      const hits = await fetch(
-        `https://nominatim.openstreetmap.org/search?q=${encodeURIComponent(searchQ)}&countrycodes=in&format=json&addressdetails=1&limit=1`
-      ).then(r => r.json())
-      if (!Array.isArray(hits) || hits.length === 0) {
-        setPincodeMsg('Pincode or area not found. Please check and try again.')
-        setCheckingPincode(false)
-        return
-      }
-      const hit = hits[0]
-      const lat = Number(hit.lat)
-      const lng = Number(hit.lon)
-      const rangeRes = await fetch(`/api/delivery/check-range?lat=${lat}&lng=${lng}`).then(r => r.json()).catch(() => ({ in_range: true }))
-      const shortName = hit.display_name.split(',').slice(0, 3).join(',').trim()
-      const meta = {
-        name: shortName,
-        lat,
-        lng,
-        in_range: rangeRes.in_range !== false,
-        distance_km: rangeRes.distance_km,
-        max_km: rangeRes.max_km,
-        message: rangeRes.message,
-      }
-      setRangeStatus(meta)
-      setForm(prev => ({ ...prev, address: hit.display_name }))
-      localStorage.setItem('chennai_daily_fresh_location', shortName)
-      localStorage.setItem('chennai_daily_fresh_location_data', JSON.stringify(meta))
-      window.dispatchEvent(new CustomEvent('vfm:location-updated', { detail: meta }))
-      if (!meta.in_range) {
-        setPincodeMsg(`That area (${shortName}) is ${meta.distance_km} km away — outside our ${meta.max_km || 10} km delivery radius.`)
-      } else {
-        setPincodeMsg('')
-      }
-    } catch {
-      setPincodeMsg('Could not verify pincode right now. Please try again.')
-    }
-    setCheckingPincode(false)
   }
 
   useEffect(() => {
     fetch('/api/payments/razorpay-key').then(r => r.json()).then(d => { if (d.key_id) setRazorpayKey(d.key_id) }).catch(() => {})
   }, [])
+
+  const applySavedAddress = (addr: any) => {
+    setSelectedAddrId(addr.id)
+    setSaveAddrEnabled(false)
+    setForm(prev => ({
+      ...prev,
+      name: addr.recipient_name || prev.name || user?.first_name || user?.username || '',
+      phone: addr.recipient_phone || prev.phone || user?.phone || '',
+      email: prev.email || user?.email || '',
+      doorNo: addr.door_no || '',
+      address: addr.full_address || '',
+    }))
+    if (addr.pincode) {
+      setDeliveryPincode(String(addr.pincode))
+      checkPincodeRange(String(addr.pincode))
+    }
+    if (addr.lat && addr.lng) {
+      setDeliveryCoords({ lat: Number(addr.lat), lng: Number(addr.lng) })
+      fetch(`/api/delivery/check-range?lat=${addr.lat}&lng=${addr.lng}`)
+        .then(r => r.json())
+        .then(rangeRes => {
+          setRangeStatus({
+            name: addr.label || 'Saved Address',
+            lat: Number(addr.lat),
+            lng: Number(addr.lng),
+            in_range: rangeRes.in_range !== false,
+            distance_km: rangeRes.distance_km,
+            max_km: rangeRes.max_km,
+            nearest_zone: rangeRes.nearest_zone,
+            message: rangeRes.message,
+          })
+        })
+        .catch(() => {})
+    }
+  }
+
+  useEffect(() => {
+    if (!user) return
+    fetch('/api/accounts/addresses', { credentials: 'include' })
+      .then(r => r.json())
+      .then(d => {
+        const list = Array.isArray(d.results) ? d.results : []
+        setSavedAddresses(list)
+        if (list.length > 0) {
+          const def = list.find((a: any) => a.is_default) || list[0]
+          applySavedAddress(def)
+        }
+      })
+      .catch(() => {})
+  }, [user])
 
   const deliveryFee = (promoResult?.free_delivery || subDiscount?.free_delivery) ? 0 : (subtotal >= 500 ? 0 : 40)
   const promoDiscount = promoResult?.discount || 0
@@ -261,44 +319,35 @@ export default function Cart() {
 
   const validate = () => {
     const e: any = {}
-    if (!form.name.trim()) e.name = 'Required'
-    if (!form.phone.trim()) e.phone = 'Required'
-    if (!form.doorNo.trim()) e.doorNo = 'Enter Door / Flat / House No.'
+    if (!form.name.trim()) e.name = 'Recipient name is required'
+    if (!form.phone.trim()) e.phone = 'Recipient phone is required'
+    if (!form.doorNo.trim()) e.doorNo = 'Enter Door / Flat No. & Landmark'
     if (!form.address.trim()) e.address = 'Required'
+    if (deliveryMode === 'pincode' && !/^\d{6}$/.test(deliveryPincode.trim())) {
+      e.pincode = 'Enter a valid 6-digit delivery pincode'
+    }
     if (!selectedDate) e.date = 'Select a delivery date'
     setErrors(e)
     return Object.keys(e).length === 0
   }
 
   const placeOrder = async () => {
-    if (rangeStatus && rangeStatus.in_range === false) {
-      alert('Your selected location is far from our delivery zone. We deliver surrounding Chennai Main Hub — please enter the recipient area pincode inside our delivery circle to continue.')
+    if (deliveryMode === 'pincode') {
+      if (!pincodeResult || pincodeResult.in_range === false) {
+        alert(pincodeResult?.message || pincodeResult?.error || 'Please check a 6-digit pincode within our delivery area first.')
+        return
+      }
+    } else if (rangeStatus && rangeStatus.in_range === false) {
+      setDeliveryMode('pincode')
+      alert(`You are far away (${rangeStatus.distance_km || ''} km). Please enter the delivery area's 6-digit pincode.`)
       return
     }
-    const composedAddress = [
+    const combinedAddress = [
       form.doorNo.trim(),
       form.address.trim(),
-      form.landmark.trim() ? `Landmark: ${form.landmark.trim()}` : '',
+      deliveryPincode.trim() ? `Pincode: ${deliveryPincode.trim()}` : '',
     ].filter(Boolean).join(', ')
-    const mapLink = rangeStatus?.lat && rangeStatus?.lng
-      ? `Map: https://maps.google.com/?q=${rangeStatus.lat},${rangeStatus.lng}`
-      : ''
-    const recipientTag = `[${addressTag}]${recipientMode === 'someone_else' ? ' For: Someone Else' : ''}`
-    try {
-      const nextSaved = {
-        ...savedAddresses,
-        [addressTag]: {
-          doorNo: form.doorNo.trim(),
-          address: form.address.trim(),
-          landmark: form.landmark.trim(),
-          name: form.name.trim(),
-          phone: form.phone.trim(),
-          rangeStatus,
-        },
-      }
-      setSavedAddresses(nextSaved)
-      localStorage.setItem('chennai_daily_fresh_saved_addresses', JSON.stringify(nextSaved))
-    } catch {}
+    const mapNote = deliveryCoords ? `Map: https://maps.google.com/?q=${deliveryCoords.lat},${deliveryCoords.lng}` : ''
     setPlacing(true)
     try {
       const res = await fetch('/api/orders', {
@@ -312,15 +361,33 @@ export default function Cart() {
           promo_discount: promoDiscount.toFixed(2),
           subscription_discount: subscriptionDiscount.toFixed(2),
           payment_method: form.payment_method,
-          shipping_address: composedAddress,
+          shipping_address: combinedAddress,
           customer_name: form.name,
           customer_phone: form.phone,
           customer_email: form.email,
-          notes: [selectedDate ? `Delivery: ${selectedDate}` : '', recipientTag, mapLink, form.notes].filter(Boolean).join(' | ')
+          notes: [selectedDate ? `Delivery: ${selectedDate}` : '', mapNote, form.notes].filter(Boolean).join(' | ')
         })
       })
       const data = await res.json()
       if (data.ok || data.order_id) {
+        if (saveAddrEnabled && selectedAddrId === 'new') {
+          fetch('/api/accounts/addresses', {
+            method: 'POST',
+            credentials: 'include',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              label: saveAddrLabel,
+              full_address: form.address.trim(),
+              door_no: form.doorNo.trim(),
+              pincode: deliveryPincode.trim(),
+              lat: deliveryCoords?.lat ?? null,
+              lng: deliveryCoords?.lng ?? null,
+              recipient_name: form.name.trim(),
+              recipient_phone: form.phone.trim(),
+              is_default: savedAddresses.length === 0,
+            }),
+          }).catch(() => {})
+        }
         // Razorpay — open payment dialog
         if (form.payment_method === 'razorpay' && razorpayKey && data.order_id) {
           const rzpRes = await fetch('/api/payments/create-razorpay-order', {
@@ -374,7 +441,7 @@ export default function Cart() {
 
   const f = (k: string, v: any) => setForm(p => ({ ...p, [k]: v }))
 
-  // €€€ SUCCESS €€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€
+  // ─── SUCCESS ─────────────────────────────────────────────────────────────────
   if (step === 2 && order) {
     return (
       <div className="max-w-lg mx-auto bg-white min-h-screen flex flex-col items-center justify-center px-6 py-12 text-center">
@@ -424,7 +491,7 @@ export default function Cart() {
 
       {items.length > 0 && <StepBar step={step} />}
 
-      {/* €€€ Empty €€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€ */}
+      {/* ─── Empty ───────────────────────────────────────────────────────────── */}
       {items.length === 0 && (
         <div className="flex flex-col items-center justify-center py-24 px-4">
           <ShoppingBag className="w-16 h-16 text-gray-200 mb-4" />
@@ -436,7 +503,7 @@ export default function Cart() {
         </div>
       )}
 
-      {/* €€€ STEP 0: CART €€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€ */}
+      {/* ─── STEP 0: CART ────────────────────────────────────────────────────── */}
       {step === 0 && items.length > 0 && (
         <div className="p-4 pb-44 lg:pb-8">
           <div className="lg:flex lg:gap-6">
@@ -457,7 +524,7 @@ export default function Cart() {
               <div className="space-y-3">
                 {items.map((item: any) => (
                   <div key={item.id} className="flex gap-3 p-3 bg-white rounded-2xl border border-gray-100 shadow-sm">
-                    <img src={item.image || 'https://via.placeholder.com/80x80/f3f4f6/9ca3af?text='} alt={item.name}
+                    <img src={item.image || 'https://via.placeholder.com/80x80/f3f4f6/9ca3af?text=🌿'} alt={item.name}
                       className="w-16 h-16 rounded-xl object-cover bg-gray-50 flex-shrink-0" />
                     <div className="flex-1 min-w-0">
                       <h3 className="text-sm font-semibold text-brand-600">{item.name}</h3>
@@ -542,7 +609,7 @@ export default function Cart() {
         </div>
       )}
 
-      {/* €€€ STEP 1: CHECKOUT €€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€ */}
+      {/* ─── STEP 1: CHECKOUT ────────────────────────────────────────────────── */}
       {step === 1 && items.length > 0 && (
         <div className="p-4 pb-44 lg:pb-8 lg:flex lg:gap-6">
           {/* Left: Delivery Details & Payment */}
@@ -555,7 +622,7 @@ export default function Cart() {
             <div className="divide-y divide-gray-50">
               {items.map((item: any) => (
                 <div key={item.id} className="flex items-center justify-between px-4 py-2.5">
-                  <span className="text-sm text-gray-700">{item.name} ({item.unit}) Ã— {item.qty}</span>
+                  <span className="text-sm text-gray-700">{item.name} ({item.unit}) × {item.qty}</span>
                   <span className="text-sm font-semibold">₹{(item.price * item.qty).toFixed(2)}</span>
                 </div>
               ))}
@@ -570,7 +637,7 @@ export default function Cart() {
           {subDiscount && (
             <div className="bg-gradient-to-r from-rose-50 to-amber-50 rounded-2xl border border-rose-200 p-4">
               <div className="flex items-center gap-2">
-                <span className="text-lg"></span>
+                <span className="text-lg">👑</span>
                 <div>
                   <p className="text-sm font-bold text-brand-700">{subDiscount.plan_name} Member</p>
                   <p className="text-xs text-brand-500">
@@ -638,6 +705,50 @@ export default function Cart() {
           <div className="bg-white rounded-2xl border border-gray-100 shadow-sm p-4 space-y-3">
             <h3 className="text-sm font-bold text-gray-900">Delivery Details</h3>
 
+            {/* Saved Addresses Quick Picker */}
+            {savedAddresses.length > 0 && (
+              <div className="space-y-2">
+                <div className="flex items-center justify-between">
+                  <label className="block text-xs font-semibold text-gray-700">Saved Addresses</label>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSelectedAddrId('new')
+                      setSaveAddrEnabled(true)
+                      setForm(prev => ({ ...prev, doorNo: '', address: '' }))
+                    }}
+                    className={`text-xs font-bold ${selectedAddrId === 'new' ? 'text-brand-600 underline' : 'text-gray-500 hover:text-brand-600'}`}
+                  >
+                    + Add New Address
+                  </button>
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                  {savedAddresses.map((addr: any) => {
+                    const active = selectedAddrId === addr.id
+                    const icon = addr.label === 'Work' ? '💼' : addr.label === 'Other' ? '📍' : '🏠'
+                    return (
+                      <button
+                        key={addr.id}
+                        type="button"
+                        onClick={() => applySavedAddress(addr)}
+                        className={`text-left p-2.5 rounded-xl border transition-all ${
+                          active ? 'border-brand-500 bg-rose-50 ring-1 ring-brand-300' : 'border-gray-200 hover:bg-gray-50'
+                        }`}
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-xs font-bold text-gray-900">{icon} {addr.label || 'Home'}</span>
+                          {addr.is_default && <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-700">Default</span>}
+                        </div>
+                        <p className="text-[11px] text-gray-600 line-clamp-1 mt-0.5">
+                          {[addr.door_no, addr.full_address].filter(Boolean).join(', ')}
+                        </p>
+                      </button>
+                    )
+                  })}
+                </div>
+              </div>
+            )}
+
             {/* Delivery Date */}
             <div>
               <label className="block text-xs font-semibold text-gray-700 mb-2">
@@ -669,77 +780,24 @@ export default function Cart() {
                   ))}
                 </div>
               )}
-              {errors.date && !selectedDate && <p className="text-xs text-red-500 mt-1"> {errors.date}</p>}
-            </div>
-
-            {/* Address Type Chips: Home / Work / Other + Recipient Toggle */}
-            <div className="space-y-2.5">
-              <div className="flex items-center justify-between">
-                <label className="block text-xs font-semibold text-gray-700">Save / Deliver As</label>
-                <button
-                  type="button"
-                  onClick={() => setRecipientMode(m => m === 'self' ? 'someone_else' : 'self')}
-                  className="text-[11px] font-bold text-zepto-700 hover:text-brand-600 underline"
-                >
-                  {recipientMode === 'someone_else' ? 'Switch to Ordering for Myself' : 'Ordering for Someone Else?'}
-                </button>
-              </div>
-              <div className="grid grid-cols-3 gap-2">
-                {([
-                  { key: 'Home', label: '🏠 Home' },
-                  { key: 'Work', label: '🏢 Work' },
-                  { key: 'Other', label: '📍 Other' },
-                ] as const).map(({ key, label }) => {
-                  const hasSaved = Boolean(savedAddresses[key]?.address)
-                  return (
-                    <button
-                      key={key}
-                      type="button"
-                      onClick={() => {
-                        setAddressTag(key)
-                        if (key === 'Other') setRecipientMode('someone_else')
-                        const saved = savedAddresses[key]
-                        if (saved) {
-                          setForm(prev => ({
-                            ...prev,
-                            doorNo: saved.doorNo || prev.doorNo,
-                            address: saved.address || prev.address,
-                            landmark: saved.landmark || prev.landmark,
-                            name: saved.name || prev.name,
-                            phone: saved.phone || prev.phone,
-                          }))
-                          if (saved.rangeStatus) setRangeStatus(saved.rangeStatus)
-                        }
-                      }}
-                      className={`py-2 px-2.5 rounded-xl text-xs font-bold border-2 transition-all flex flex-col items-center ${
-                        addressTag === key
-                          ? 'border-zepto-700 bg-zepto-50 text-zepto-800 shadow-sm'
-                          : 'border-gray-200 text-gray-700 hover:border-zepto-200'
-                      }`}
-                    >
-                      <span>{label}</span>
-                      {hasSaved && <span className="text-[9px] font-semibold text-forest-700">Saved</span>}
-                    </button>
-                  )
-                })}
-              </div>
+              {errors.date && !selectedDate && <p className="text-xs text-red-500 mt-1">⚠️ {errors.date}</p>}
             </div>
 
             <div>
               <label className="block text-xs font-semibold text-gray-700 mb-1">
-                {recipientMode === 'someone_else' ? 'Recipient name*' : 'Customer name*'}
+                {deliveryMode === 'pincode' ? 'Recipient Name*' : 'Customer / Recipient Name*'}
               </label>
               <input value={form.name} onChange={e => f('name', e.target.value)}
-                placeholder={recipientMode === 'someone_else' ? 'Enter recipient full name' : 'Your full name'}
+                placeholder="Name of person receiving the order"
                 className={`w-full px-3 py-2.5 border rounded-xl text-sm outline-none focus:ring-2 focus:ring-brand-500 ${errors.name ? 'border-red-300' : 'border-gray-200'}`} />
               {errors.name && <p className="text-xs text-red-500 mt-0.5">{errors.name}</p>}
             </div>
             <div>
               <label className="block text-xs font-semibold text-gray-700 mb-1">
-                {recipientMode === 'someone_else' ? 'Recipient phone*' : 'Customer phone*'}
+                {deliveryMode === 'pincode' ? 'Recipient Phone*' : 'Customer / Recipient Phone*'}
               </label>
               <input value={form.phone} onChange={e => f('phone', e.target.value)} type="tel"
-                placeholder="10-digit mobile number for delivery rider"
+                placeholder="10-digit mobile number for delivery agent"
                 className={`w-full px-3 py-2.5 border rounded-xl text-sm outline-none focus:ring-2 focus:ring-brand-500 ${errors.phone ? 'border-red-300' : 'border-gray-200'}`} />
               {errors.phone && <p className="text-xs text-red-500 mt-0.5">{errors.phone}</p>}
             </div>
@@ -748,96 +806,161 @@ export default function Cart() {
               <input value={form.email} onChange={e => f('email', e.target.value)} type="email"
                 className="w-full px-3 py-2.5 border border-gray-200 rounded-xl text-sm outline-none focus:ring-2 focus:ring-brand-500" />
             </div>
+
+            {/* Delivery Mode Switcher */}
+            <div className="grid grid-cols-2 gap-2 pt-1">
+              <button
+                type="button"
+                onClick={() => setDeliveryMode('gps')}
+                className={`py-2 px-3 rounded-xl text-xs font-bold border transition-all flex items-center justify-center gap-1.5 ${
+                  deliveryMode === 'gps' ? 'border-brand-500 bg-rose-50 text-brand-700' : 'border-gray-200 text-gray-600 hover:bg-gray-50'
+                }`}
+              >
+                <Locate className="w-3.5 h-3.5" />
+                My Current GPS
+              </button>
+              <button
+                type="button"
+                onClick={() => setDeliveryMode('pincode')}
+                className={`py-2 px-3 rounded-xl text-xs font-bold border transition-all flex items-center justify-center gap-1.5 ${
+                  deliveryMode === 'pincode' ? 'border-brand-500 bg-rose-50 text-brand-700' : 'border-gray-200 text-gray-600 hover:bg-gray-50'
+                }`}
+              >
+                <MapPin className="w-3.5 h-3.5" />
+                Someone Else / Pincode
+              </button>
+            </div>
+
+            {rangeStatus && rangeStatus.in_range !== false && deliveryMode === 'gps' && (
+              <div className="px-3 py-2 rounded-xl border text-xs flex items-center justify-between gap-2 bg-emerald-50 border-emerald-200 text-emerald-800">
+                <span className="flex items-center gap-1.5 font-medium">
+                  <CheckCircle className="w-3.5 h-3.5 text-emerald-600 flex-shrink-0" />
+                  {rangeStatus.message || `${rangeStatus.name} — within delivery zone`}
+                </span>
+                <div className="flex items-center gap-2 flex-shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => setDeliveryMode('pincode')}
+                    className="underline font-bold"
+                  >
+                    Wrong area? Enter Pincode
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => window.dispatchEvent(new Event('vfm:open-location-modal'))}
+                    className="underline font-bold"
+                  >
+                    Change
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {rangeStatus && rangeStatus.in_range === false && (
+              <div className="px-3 py-2.5 rounded-xl border bg-amber-50 border-amber-200 text-amber-900 text-xs space-y-1">
+                <div className="flex items-start gap-2 font-semibold">
+                  <AlertTriangle className="w-4 h-4 text-amber-600 flex-shrink-0 mt-0.5" />
+                  <span>
+                    You are far away ({rangeStatus.distance_km ?? '—'} km from {rangeStatus.nearest_zone || 'our shop'}). We deliver surrounding {rangeStatus.nearest_zone || 'our shop'} ({rangeStatus.max_km || 10} km radius) — please enter that area&apos;s pincode below to deliver there.
+                  </span>
+                </div>
+              </div>
+            )}
+
+            {deliveryMode === 'pincode' && (
+              <div className="p-3 bg-gray-50 border border-gray-200 rounded-xl space-y-2">
+                <label className="block text-xs font-semibold text-gray-700">Delivery Area Pincode (6 digits)*</label>
+                <div className="flex gap-2">
+                  <input
+                    value={deliveryPincode}
+                    onChange={e => {
+                      const val = e.target.value.replace(/\D/g, '').slice(0, 6)
+                      setDeliveryPincode(val)
+                      if (val.length === 6) checkPincodeRange(val)
+                      else setPincodeResult(null)
+                    }}
+                    placeholder="e.g. 600015"
+                    maxLength={6}
+                    className={`flex-1 px-3 py-2 border rounded-xl text-sm font-mono outline-none focus:ring-2 focus:ring-brand-500 bg-white ${errors.pincode ? 'border-red-300' : 'border-gray-200'}`}
+                  />
+                  <button
+                    type="button"
+                    onClick={() => checkPincodeRange()}
+                    disabled={checkingPincode || deliveryPincode.length !== 6}
+                    className="px-3.5 py-2 bg-brand-500 text-white text-xs font-bold rounded-xl hover:bg-brand-600 disabled:opacity-50"
+                  >
+                    {checkingPincode ? 'Checking...' : 'Check'}
+                  </button>
+                </div>
+                {errors.pincode && <p className="text-xs text-red-500">{errors.pincode}</p>}
+                {pincodeResult && (
+                  <p className={`text-xs font-medium flex items-center gap-1.5 ${pincodeResult.in_range ? 'text-emerald-700' : 'text-red-600'}`}>
+                    {pincodeResult.in_range ? <CheckCircle className="w-3.5 h-3.5 flex-shrink-0" /> : <AlertTriangle className="w-3.5 h-3.5 flex-shrink-0" />}
+                    {pincodeResult.message || pincodeResult.error}
+                  </p>
+                )}
+              </div>
+            )}
+
+            <div>
+              <label className="block text-xs font-semibold text-gray-700 mb-1">Door / Flat No. & Landmark*</label>
+              <input value={form.doorNo} onChange={e => f('doorNo', e.target.value)}
+                placeholder="e.g. Flat 2B, Sri Sai Apartments, Near Temple"
+                className={`w-full px-3 py-2.5 border rounded-xl text-sm outline-none focus:ring-2 focus:ring-brand-500 ${errors.doorNo ? 'border-red-300' : 'border-gray-200'}`} />
+              {errors.doorNo && <p className="text-xs text-red-500 mt-0.5">{errors.doorNo}</p>}
+            </div>
+
             <div>
               <div className="flex items-center justify-between mb-1">
-                <label className="block text-xs font-semibold text-gray-700">Delivery Location &amp; GPS*</label>
+                <label className="block text-xs font-semibold text-gray-700">Street / Area Address*</label>
                 <button
                   type="button"
                   onClick={detectAddressGps}
                   disabled={locatingAddr}
-                  className="inline-flex items-center gap-1 text-xs font-bold text-zepto-700 hover:text-brand-600 disabled:opacity-50"
+                  className="inline-flex items-center gap-1 text-xs font-bold text-brand-600 hover:text-brand-700 disabled:opacity-50"
                 >
                   <Locate className="w-3.5 h-3.5" />
                   {locatingAddr ? 'Detecting GPS...' : 'Use Current GPS Location'}
                 </button>
               </div>
-              {rangeStatus && (
-                <div className={`mb-2.5 p-3 rounded-xl border text-xs space-y-2 ${
-                  rangeStatus.in_range === false
-                    ? 'bg-amber-50 border-amber-200 text-amber-900'
-                    : 'bg-emerald-50 border-emerald-200 text-emerald-800'
-                }`}>
-                  <div className="flex items-start justify-between gap-2">
-                    <span className="flex items-start gap-1.5 font-medium leading-relaxed">
-                      {rangeStatus.in_range === false
-                        ? <AlertTriangle className="w-4 h-4 text-amber-600 flex-shrink-0 mt-0.5" />
-                        : <CheckCircle className="w-4 h-4 text-emerald-600 flex-shrink-0 mt-0.5" />}
-                      <span>
-                        {rangeStatus.in_range === false
-                          ? `You are outside our ${rangeStatus.max_km || 10} km delivery zone (${rangeStatus.distance_km || ''} km away). You can still add an address for another person near our Chennai delivery area — enter their 6-digit pincode below:`
-                          : (rangeStatus.message || `${rangeStatus.name} — within delivery zone (GPS pin saved for rider)`)}
-                      </span>
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => window.dispatchEvent(new Event('vfm:open-location-modal'))}
-                      className="underline font-bold flex-shrink-0"
-                    >
-                      Change
-                    </button>
-                  </div>
-                </div>
-              )}
-
-              {(rangeStatus?.in_range === false || recipientMode === 'someone_else' || !rangeStatus) && (
-                <div className="mb-2.5 p-3 bg-zepto-50/70 border border-zepto-200 rounded-xl space-y-2">
-                  <label className="block text-[11px] font-bold text-zepto-800">
-                    Enter Delivery Area Pincode (e.g. 600015, 600040)
-                  </label>
-                  <div className="flex gap-2">
-                    <input
-                      type="text"
-                      value={pincodeQuery}
-                      onChange={e => setPincodeQuery(e.target.value)}
-                      onKeyDown={e => e.key === 'Enter' && (e.preventDefault(), checkDeliveryPincode())}
-                      placeholder="6-digit pincode or area name"
-                      className="flex-1 px-3 py-2 bg-white border border-zepto-200 rounded-xl text-sm outline-none focus:ring-2 focus:ring-zepto-700"
-                    />
-                    <button
-                      type="button"
-                      onClick={() => checkDeliveryPincode()}
-                      disabled={checkingPincode || !pincodeQuery.trim()}
-                      className="px-3.5 py-2 bg-zepto-700 hover:bg-zepto-800 disabled:opacity-50 text-white text-xs font-bold rounded-xl transition-colors"
-                    >
-                      {checkingPincode ? '...' : 'Check'}
-                    </button>
-                  </div>
-                  {pincodeMsg && <p className="text-[11px] font-semibold text-red-600">{pincodeMsg}</p>}
-                </div>
-              )}
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 mb-2.5">
-                <div>
-                  <label className="block text-[11px] font-semibold text-gray-600 mb-1">Door / Flat No. &amp; Floor*</label>
-                  <input value={form.doorNo} onChange={e => f('doorNo', e.target.value)}
-                    placeholder="e.g. Flat 3B, No. 14"
-                    className={`w-full px-3 py-2 border rounded-xl text-sm outline-none focus:ring-2 focus:ring-brand-500 ${errors.doorNo ? 'border-red-300' : 'border-gray-200'}`} />
-                  {errors.doorNo && <p className="text-xs text-red-500 mt-0.5">{errors.doorNo}</p>}
-                </div>
-                <div>
-                  <label className="block text-[11px] font-semibold text-gray-600 mb-1">Nearby Landmark (optional)</label>
-                  <input value={form.landmark} onChange={e => f('landmark', e.target.value)}
-                    placeholder="e.g. Near Bus Stand / Temple"
-                    className="w-full px-3 py-2 border border-gray-200 rounded-xl text-sm outline-none focus:ring-2 focus:ring-brand-500" />
-                </div>
-              </div>
-
-              <label className="block text-[11px] font-semibold text-gray-600 mb-1">Street / Colony / Full Area Address*</label>
-              <textarea value={form.address} onChange={e => f('address', e.target.value)} rows={2}
-                placeholder="Auto-filled from GPS or Pincode, or type full street address"
-                className={`w-full px-3 py-2.5 border rounded-xl text-sm outline-none focus:ring-2 focus:ring-brand-500 resize-none ${errors.address ? 'border-red-300' : 'border-gray-200'}`} />
+              <textarea value={form.address} onChange={e => f('address', e.target.value)} rows={3}
+                placeholder="Type your street, colony, area, city — or tap Use Current GPS Location above"
+                className={`w-full px-3 py-2.5 border rounded-xl text-sm bg-white outline-none focus:ring-2 focus:ring-brand-500 focus:border-brand-500 resize-none ${errors.address ? 'border-red-400' : 'border-gray-300'}`} />
               {errors.address && <p className="text-xs text-red-500 mt-0.5">{errors.address}</p>}
             </div>
+
+            {/* Save Address As (Home / Work / Other) */}
+            {selectedAddrId === 'new' && (
+              <div className="p-3 bg-gray-50 border border-gray-200 rounded-xl space-y-2">
+                <label className="flex items-center gap-2 text-xs font-semibold text-gray-700 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={saveAddrEnabled}
+                    onChange={e => setSaveAddrEnabled(e.target.checked)}
+                    className="rounded text-brand-500"
+                  />
+                  Save this address for next time
+                </label>
+                {saveAddrEnabled && (
+                  <div className="flex gap-2">
+                    {(['Home', 'Work', 'Other'] as const).map(lbl => (
+                      <button
+                        key={lbl}
+                        type="button"
+                        onClick={() => setSaveAddrLabel(lbl)}
+                        className={`flex-1 py-1.5 px-2.5 rounded-lg text-xs font-bold border transition-all ${
+                          saveAddrLabel === lbl
+                            ? 'border-brand-500 bg-rose-50 text-brand-700'
+                            : 'border-gray-200 bg-white text-gray-600 hover:bg-gray-100'
+                        }`}
+                      >
+                        {lbl === 'Home' ? '🏠 Home' : lbl === 'Work' ? '💼 Work' : '📍 Other'}
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
             <div>
               <label className="block text-xs font-semibold text-gray-700 mb-1">Add a note for your order (optional)</label>
               <input value={form.notes} onChange={e => f('notes', e.target.value)} placeholder="Special instructions..."

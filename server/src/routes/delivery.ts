@@ -1,4 +1,4 @@
-import { Router, Request, Response } from 'express'
+﻿import { Router, Request, Response } from 'express'
 import { query, dualWrite } from '../db'
 import { auth } from '../middleware/auth'
 
@@ -218,7 +218,77 @@ router.get('/check-range', async (req: Request, res: Response) => {
       nearest_zone: bestMatch.name,
       message: bestMatch.in_range
         ? `Delivering from ${bestMatch.name} (${distRounded} km away · within ${bestMatch.radius_km} km radius)`
-        : (settings.out_of_range_message || `Sorry, delivery is only available within ${bestMatch.radius_km} km of ${bestMatch.name} (you are ${distRounded} km away).`),
+        : (settings.out_of_range_message || `You are far away (${distRounded} km from ${bestMatch.name}). We deliver surrounding ${bestMatch.name} (${bestMatch.radius_km} km radius) — please enter that area's pincode.`),
+    })
+  } catch (e: any) { res.status(500).json({ error: e.message }) }
+})
+
+// GET /api/delivery/check-pincode?pincode=600015 — geocode 6-digit Indian pincode and check delivery radius
+router.get('/check-pincode', async (req: Request, res: Response) => {
+  try {
+    const pincode = String(req.query.pincode || '').trim()
+    if (!/^\d{6}$/.test(pincode)) {
+      return res.status(400).json({ error: 'Please enter a valid 6-digit pincode' })
+    }
+
+    const geoRes = await fetch(
+      `https://nominatim.openstreetmap.org/search?postalcode=${encodeURIComponent(pincode)}&country=India&format=json&limit=1`,
+      { headers: { 'User-Agent': 'ChennaiDailyFresh/1.0' } }
+    )
+    const geoJson: any = await geoRes.json().catch(() => [])
+    if (!Array.isArray(geoJson) || !geoJson.length) {
+      return res.status(404).json({ error: `Could not locate pincode ${pincode}. Please check and try again.` })
+    }
+
+    const custLat = parseFloat(geoJson[0].lat)
+    const custLng = parseFloat(geoJson[0].lon)
+    const areaLabel = String(geoJson[0].display_name || pincode)
+
+    const { rows } = await query(
+      'SELECT store_area_name, store_lat, store_lng, max_delivery_km, service_zones FROM delivery_settings LIMIT 1'
+    )
+    const settings: any = rows[0] || {}
+    const primaryLat = parseFloat(settings.store_lat ?? 13.0827)
+    const primaryLng = parseFloat(settings.store_lng ?? 80.2707)
+    const primaryMaxKm = parseFloat(settings.max_delivery_km ?? 10)
+    const extraZones: any[] = Array.isArray(settings.service_zones)
+      ? settings.service_zones
+      : (() => { try { return JSON.parse(settings.service_zones || '[]') } catch { return [] } })()
+
+    const allCenters = [
+      { name: settings.store_area_name || 'Main Shop', lat: primaryLat, lng: primaryLng, radius_km: primaryMaxKm },
+      ...extraZones
+        .filter((z: any) => z && !Number.isNaN(parseFloat(z.lat)) && !Number.isNaN(parseFloat(z.lng)))
+        .map((z: any) => ({
+          name: z.name || 'Service Area',
+          lat: parseFloat(z.lat),
+          lng: parseFloat(z.lng),
+          radius_km: parseFloat(z.radius_km || primaryMaxKm),
+        })),
+    ]
+
+    let bestMatch: any = null
+    for (const c of allCenters) {
+      const dist = haversineKm(c.lat, c.lng, custLat, custLng)
+      const ok = dist <= c.radius_km
+      if (!bestMatch || (ok && !bestMatch.in_range) || (ok === bestMatch.in_range && dist < bestMatch.distance)) {
+        bestMatch = { ...c, distance: dist, in_range: ok }
+      }
+    }
+
+    const distRounded = Math.round(bestMatch.distance * 10) / 10
+    res.json({
+      pincode,
+      in_range: bestMatch.in_range,
+      distance_km: distRounded,
+      max_km: bestMatch.radius_km,
+      nearest_zone: bestMatch.name,
+      lat: Number(custLat.toFixed(6)),
+      lng: Number(custLng.toFixed(6)),
+      area_label: areaLabel,
+      message: bestMatch.in_range
+        ? `Pincode ${pincode} is ${distRounded} km from ${bestMatch.name} (within ${bestMatch.radius_km} km radius)`
+        : `Pincode ${pincode} is ${distRounded} km from ${bestMatch.name} — outside our ${bestMatch.radius_km} km delivery radius.`,
     })
   } catch (e: any) { res.status(500).json({ error: e.message }) }
 })
