@@ -762,8 +762,30 @@ export default function Cart() {
                         }`}
                       >
                         <div className="flex items-center justify-between gap-2">
-                          <span className="text-xs font-bold text-gray-900">{icon} {addr.label || 'Home'}</span>
-                          {addr.is_default && <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-700">Default</span>}
+                          <div className="flex items-center gap-1.5">
+                            <span className="text-xs font-bold text-gray-900">{icon} {addr.label || 'Home'}</span>
+                            {addr.is_default && <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-700">Default</span>}
+                          </div>
+                          <span
+                            role="button"
+                            tabIndex={0}
+                            onClick={e => {
+                              e.stopPropagation()
+                              applySavedAddress(addr)
+                              setEditingSavedAddr(true)
+                            }}
+                            onKeyDown={e => {
+                              if (e.key === 'Enter' || e.key === ' ') {
+                                e.preventDefault()
+                                e.stopPropagation()
+                                applySavedAddress(addr)
+                                setEditingSavedAddr(true)
+                              }
+                            }}
+                            className="text-[11px] font-bold text-brand-600 hover:underline px-1.5 py-0.5 rounded bg-white/80"
+                          >
+                            Edit
+                          </span>
                         </div>
                         <p className="text-[11px] text-gray-600 line-clamp-1 mt-0.5">
                           {[addr.door_no, addr.full_address].filter(Boolean).join(', ')}
@@ -1019,6 +1041,50 @@ export default function Cart() {
                     ))}
                   </div>
                 )}
+              </div>
+            )}
+            {selectedAddrId !== 'new' && editingSavedAddr && (
+              <div className="flex items-center justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={() => setEditingSavedAddr(false)}
+                  className="px-3 py-1.5 text-xs font-semibold text-gray-600 hover:bg-gray-100 rounded-lg"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  onClick={async () => {
+                    const currentAddr = savedAddresses.find((a: any) => a.id === selectedAddrId)
+                    if (!currentAddr) return
+                    const res = await fetch(`/api/accounts/addresses/${selectedAddrId}`, {
+                      method: 'PUT',
+                      credentials: 'include',
+                      headers: { 'Content-Type': 'application/json' },
+                      body: JSON.stringify({
+                        label: currentAddr.label || 'Home',
+                        full_address: form.address.trim(),
+                        door_no: form.doorNo.trim(),
+                        pincode: deliveryPincode.trim() || currentAddr.pincode || '',
+                        lat: deliveryCoords?.lat ?? currentAddr.lat ?? null,
+                        lng: deliveryCoords?.lng ?? currentAddr.lng ?? null,
+                        recipient_name: form.name.trim(),
+                        recipient_phone: form.phone.trim(),
+                        is_default: Boolean(currentAddr.is_default),
+                      }),
+                    })
+                    if (res.ok) {
+                      const updated = await res.json()
+                      setSavedAddresses(prev => prev.map((a: any) => a.id === selectedAddrId ? updated : a))
+                      if (updated.recipient_phone && updated.door_no && updated.full_address) {
+                        setEditingSavedAddr(false)
+                      }
+                    }
+                  }}
+                  className="px-3.5 py-1.5 bg-brand-500 text-white text-xs font-bold rounded-lg hover:bg-brand-600"
+                >
+                  Save Address Changes
+                </button>
               </div>
             )}
             </>

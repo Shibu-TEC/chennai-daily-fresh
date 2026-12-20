@@ -276,7 +276,7 @@ export default function Account() {
         <div className="space-y-3">
           <div className="flex items-center justify-between">
             <h3 className="font-bold text-gray-900">Saved Addresses</h3>
-            <button onClick={() => { setAddrForm({ label: 'Home', full_address: '', city: '', state: '', pincode: '', is_default: false }); setAddrModal('new') }}
+            <button onClick={() => { setAddrForm({ label: 'Home', recipient_name: `${user.first_name || ''} ${user.last_name || ''}`.trim() || user.username || '', recipient_phone: user.phone || '', door_no: '', full_address: '', city: '', state: '', pincode: '', is_default: addresses.length === 0 }); setAddrModal('new') }}
               className="flex items-center gap-1 px-3 py-1.5 bg-brand-500 text-white text-xs font-semibold rounded-lg hover:bg-brand-600"><Plus className="w-3.5 h-3.5" /> Add</button>
           </div>
           {addresses.length === 0 ? (
@@ -289,11 +289,16 @@ export default function Account() {
                     <span className="text-sm font-bold text-gray-900">{a.label}</span>
                     {a.is_default && <span className="px-2 py-0.5 bg-rose-100 text-brand-600 text-[10px] font-bold rounded-full">DEFAULT</span>}
                   </div>
-                  <p className="text-sm text-gray-600 mt-1">{a.full_address}</p>
+                  {(a.recipient_name || a.recipient_phone) && (
+                    <p className="text-xs font-semibold text-gray-700 mt-1">
+                      {[a.recipient_name, a.recipient_phone].filter(Boolean).join(' · ')}
+                    </p>
+                  )}
+                  <p className="text-sm text-gray-600 mt-1">{[a.door_no, a.full_address].filter(Boolean).join(', ')}</p>
                   <p className="text-xs text-gray-400">{[a.city, a.state, a.pincode].filter(Boolean).join(', ')}</p>
                 </div>
                 <div className="flex gap-1">
-                  <button onClick={() => { setAddrForm(a); setAddrModal('edit') }} className="p-1.5 rounded-lg hover:bg-gray-100"><Edit2 className="w-3.5 h-3.5 text-gray-500" /></button>
+                  <button onClick={() => { setAddrForm({ ...a, recipient_name: a.recipient_name || '', recipient_phone: a.recipient_phone || '', door_no: a.door_no || '' }); setAddrModal('edit') }} className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-gray-100 hover:bg-gray-200 text-xs font-semibold text-gray-700"><Edit2 className="w-3 h-3" /> Edit</button>
                   <button onClick={() => deleteAddress(a.id)} className="p-1.5 rounded-lg hover:bg-red-50"><Trash2 className="w-3.5 h-3.5 text-red-400" /></button>
                 </div>
               </div>
@@ -462,7 +467,15 @@ export default function Account() {
                 <select value={addrForm.label} onChange={e => setAddrForm({ ...addrForm, label: e.target.value })} className="w-full px-3 py-2 border border-gray-200 rounded-xl text-sm">
                   <option>Home</option><option>Work</option><option>Other</option>
                 </select></div>
-              <div><label className="text-xs font-medium text-gray-500 mb-1 block">Full Address</label>
+              <div className="grid grid-cols-2 gap-3">
+                <div><label className="text-xs font-medium text-gray-500 mb-1 block">Recipient Name</label>
+                  <input value={addrForm.recipient_name || ''} onChange={e => setAddrForm({ ...addrForm, recipient_name: e.target.value })} className="w-full px-3 py-2 border border-gray-200 rounded-xl text-sm" placeholder="Full name" /></div>
+                <div><label className="text-xs font-medium text-gray-500 mb-1 block">Phone Number</label>
+                  <input value={addrForm.recipient_phone || ''} onChange={e => setAddrForm({ ...addrForm, recipient_phone: e.target.value })} type="tel" className="w-full px-3 py-2 border border-gray-200 rounded-xl text-sm" placeholder="10-digit mobile" /></div>
+              </div>
+              <div><label className="text-xs font-medium text-gray-500 mb-1 block">Door / Flat No. &amp; Landmark</label>
+                <input value={addrForm.door_no || ''} onChange={e => setAddrForm({ ...addrForm, door_no: e.target.value })} className="w-full px-3 py-2 border border-gray-200 rounded-xl text-sm" placeholder="e.g. Flat 2B, Near Temple" /></div>
+              <div><label className="text-xs font-medium text-gray-500 mb-1 block">Street / Area Address</label>
                 <textarea value={addrForm.full_address} onChange={e => setAddrForm({ ...addrForm, full_address: e.target.value })} rows={2} className="w-full px-3 py-2 border border-gray-200 rounded-xl text-sm resize-none" placeholder="Door no, street, area..." /></div>
               <div className="grid grid-cols-2 gap-3">
                 <div><label className="text-xs font-medium text-gray-500 mb-1 block">City</label>
