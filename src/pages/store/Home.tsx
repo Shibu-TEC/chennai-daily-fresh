@@ -346,6 +346,7 @@ export default function Home() {
   const [bannersLoaded, setBannersLoaded] = useState(false)
   const [slideIdx, setSlideIdx] = useState(0)
   const [testimonials, setTestimonials] = useState<any[]>([])
+  const [collections, setCollections] = useState<any[]>([])
   const [activeFilter, setActiveFilter] = useState<string>('All')
   const { lang } = useLang()
   const { totalItems, subtotal } = useCart()
@@ -371,6 +372,11 @@ export default function Home() {
 
     api.get('/settings/testimonials/public').then(r => {
       if (r.data.results?.length) setTestimonials(r.data.results)
+    }).catch(() => {})
+
+    api.get('/collections').then(r => {
+      const list = (r.data.results || []).filter((c: any) => c.is_active !== false)
+      setCollections(list)
     }).catch(() => {})
   }, [])
 
@@ -674,6 +680,40 @@ export default function Home() {
             })()}
           </div>
         </section>
+
+        {/* 3b. Curated Collections */}
+        {collections.length > 0 && (
+          <section>
+            <div className="flex items-center justify-between mb-3.5">
+              <h2 className="text-lg sm:text-xl font-extrabold text-gray-900 tracking-tight">
+                Curated Collections
+              </h2>
+            </div>
+            <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+              {collections.map((c: any) => (
+                <Link
+                  key={c.id}
+                  to={`/collections/${c.slug}`}
+                  className={`group rounded-2xl border ${c.border_color || 'border-emerald-100'} bg-gradient-to-br ${c.color_from || 'from-emerald-50'} ${c.color_to || 'to-green-50'} p-3.5 sm:p-4 hover:shadow-md transition-all flex items-center gap-3`}
+                >
+                  <div className="w-10 h-10 rounded-xl bg-white shadow-sm flex items-center justify-center font-extrabold text-sm text-brand-600 flex-shrink-0 group-hover:scale-105 transition-transform">
+                    {c.badge || c.name?.charAt(0)}
+                  </div>
+                  <div className="min-w-0">
+                    <div className="text-xs sm:text-sm font-bold text-gray-900 group-hover:text-brand-600 truncate transition-colors">
+                      {c.name}
+                    </div>
+                    {c.subtitle && (
+                      <div className="text-[11px] text-gray-600 line-clamp-1 mt-0.5">
+                        {c.subtitle}
+                      </div>
+                    )}
+                  </div>
+                </Link>
+              ))}
+            </div>
+          </section>
+        )}
 
         {/* 4. Freshness & Express Promise Strip */}
         <section className="grid grid-cols-2 lg:grid-cols-4 gap-3">
