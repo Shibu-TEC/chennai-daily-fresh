@@ -1,4 +1,4 @@
-﻿import { useState, useEffect, useRef, useCallback } from 'react'
+import { useState, useEffect, useRef, useCallback } from 'react'
 import { Link, useLocation } from 'react-router-dom'
 import { Search, Plus, Minus, Trash2, ShoppingCart, X, ChevronRight, CheckCircle, Printer, PauseCircle, RotateCcw, BarChart2, ArrowLeft, MoreVertical, Wifi, WifiOff, RefreshCw, CloudOff, FileText, Banknote, Users, ExternalLink, LogOut, Lock, Download } from 'lucide-react'
 import { useAuth } from '../../context/AuthContext'
@@ -70,9 +70,9 @@ function printBill(bill: any, items: any[], customer: string, phone: string, pay
   <style>*{margin:0;padding:0;box-sizing:border-box}body{font-family:'Courier New',monospace;font-size:12px;width:300px;margin:auto;padding:10px}.center{text-align:center}.bold{font-weight:bold}.line{border-top:1px dashed #000;margin:6px 0}.row{display:flex;justify-content:space-between;margin:2px 0}.total{font-size:16px;font-weight:bold}@media print{body{width:100%;padding:0}}</style>
   </head><body>
   <div class="center bold" style="font-size:16px">CHENNAI DAILY FRESH</div>
-  <div class="center" style="font-size:10px">Hygienic â€¢ Fresh â€¢ Premium Quality</div>
-  <div class="center" style="font-size:9px">Mutton Â· Country Chicken Â· Broiler Â· Quail Â· Rabbit Â· Duck Â· Turkey</div>
-  ${bill.offline ? `<div class="center" style="font-size:9px;margin-top:2px">[OFFLINE BILL â€” PENDING SYNC]</div>` : ''}
+  <div class="center" style="font-size:10px">Hygienic • Fresh • Premium Quality</div>
+  <div class="center" style="font-size:9px">Mutton · Country Chicken · Broiler · Quail · Rabbit · Duck · Turkey</div>
+  ${bill.offline ? `<div class="center" style="font-size:9px;margin-top:2px">[OFFLINE BILL — PENDING SYNC]</div>` : ''}
   <div class="line"></div>
   <div class="row"><span>Bill #</span><span class="bold">${bill.bill_number}</span></div>
   <div class="row"><span>Date</span><span>${new Date().toLocaleDateString('en-IN')} ${new Date().toLocaleTimeString('en-IN',{hour:'2-digit',minute:'2-digit'})}</span></div>
@@ -80,12 +80,12 @@ function printBill(bill: any, items: any[], customer: string, phone: string, pay
   ${phone ? `<div class="row"><span>Phone</span><span>${phone}</span></div>` : ''}
   <div class="row"><span>Payment</span><span>${payMethod.toUpperCase()}</span></div>
   <div class="line"></div>
-  ${items.map(i => `<div class="row"><span>${i.product_name}<br><small>${formatQty(i.quantity, i.unit)} Ã— â‚¹${i.unit_price}</small></span><span class="bold">â‚¹${(i.unit_price * i.quantity).toFixed(2)}</span></div>`).join('')}
+  ${items.map(i => `<div class="row"><span>${i.product_name}<br><small>${formatQty(i.quantity, i.unit)} × ₹${i.unit_price}</small></span><span class="bold">₹${(i.unit_price * i.quantity).toFixed(2)}</span></div>`).join('')}
   <div class="line"></div>
-  <div class="row"><span>Subtotal</span><span>â‚¹${bill.subtotal}</span></div>
-  ${discount > 0 ? `<div class="row"><span>Discount</span><span>-â‚¹${discount.toFixed(2)}</span></div>` : ''}
+  <div class="row"><span>Subtotal</span><span>₹${bill.subtotal}</span></div>
+  ${discount > 0 ? `<div class="row"><span>Discount</span><span>-₹${discount.toFixed(2)}</span></div>` : ''}
   <div class="line"></div>
-  <div class="row total"><span>TOTAL</span><span>â‚¹${total.toFixed(2)}</span></div>
+  <div class="row total"><span>TOTAL</span><span>₹${total.toFixed(2)}</span></div>
   <div class="line"></div>
   <div class="center" style="margin-top:8px;font-size:10px">Thank you! Fresh Cuts, Always!</div>
   </body></html>`)
@@ -93,7 +93,7 @@ function printBill(bill: any, items: any[], customer: string, phone: string, pay
   setTimeout(() => { w.print() }, 300)
 }
 
-// â”€â”€ Weight Quick-Input Modal â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+// ── Weight Quick-Input Modal ──────────────────────────────────────────────────
 function WeightModal({ product, onAdd, onClose }: { product: any; onAdd: (qty: number) => void; onClose: () => void }) {
   const [input, setInput] = useState('')
   const inputRef = useRef<any>(null)
@@ -114,7 +114,7 @@ function WeightModal({ product, onAdd, onClose }: { product: any; onAdd: (qty: n
         <div className="flex items-center justify-between px-5 py-4 bg-navy-900 text-white flex-shrink-0">
           <div>
             <h3 className="font-bold text-base">{product.name}</h3>
-            <p className="text-sm text-amber-300 font-semibold">â‚¹{product.unit_price} / {product.unit}</p>
+            <p className="text-sm text-amber-300 font-semibold">₹{product.unit_price} / {product.unit}</p>
           </div>
           <button onClick={onClose} aria-label="Close" className="p-2 rounded-xl bg-white/15 hover:bg-white/25"><X className="w-5 h-5" /></button>
         </div>
@@ -128,7 +128,7 @@ function WeightModal({ product, onAdd, onClose }: { product: any; onAdd: (qty: n
                   <button key={p} onClick={() => onAdd(qty)}
                     className="flex flex-col items-center py-3 bg-rose-50 hover:bg-rose-100 active:bg-rose-200 border-2 border-rose-200 hover:border-brand-400 rounded-2xl transition-all active:scale-95">
                     <span className="text-sm font-extrabold text-brand-600">{p}</span>
-                    <span className="text-[10px] text-gray-500 mt-0.5">â‚¹{(price * qty).toFixed(0)}</span>
+                    <span className="text-[10px] text-gray-500 mt-0.5">₹{(price * qty).toFixed(0)}</span>
                   </button>
                 )
               })}
@@ -143,7 +143,7 @@ function WeightModal({ product, onAdd, onClose }: { product: any; onAdd: (qty: n
                   placeholder={product.unit === 'kg' ? '250g or 0.25' : product.unit === 'l' ? '500g or 0.5' : 'quantity'}
                   className="w-full px-4 py-3 border-2 border-gray-200 rounded-xl text-base focus:border-brand-500 outline-none" />
                 {inputQty > 0 && (
-                  <span className="absolute right-3 top-1/2 -translate-y-1/2 text-xs font-bold text-brand-500">â‚¹{(price * inputQty).toFixed(0)}</span>
+                  <span className="absolute right-3 top-1/2 -translate-y-1/2 text-xs font-bold text-brand-500">₹{(price * inputQty).toFixed(0)}</span>
                 )}
               </div>
               <button onClick={() => { const q = parseQty(input, product.unit); if (q > 0) onAdd(q) }}
@@ -159,7 +159,7 @@ function WeightModal({ product, onAdd, onClose }: { product: any; onAdd: (qty: n
   )
 }
 
-// â”€â”€ Main POS Component â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+// ── Main POS Component ────────────────────────────────────────────────────────
 export default function AdminPOS() {
   const { user, loading: authLoading, login, logout } = useAuth()
   const location = useLocation()
@@ -241,7 +241,7 @@ export default function AdminPOS() {
         const remaining = queue.filter(b => !r.synced.includes(b.bill_number))
         writeLS(LS_OFFLINE_QUEUE, remaining)
         setOfflineQueue(remaining)
-        setSyncNotice(`Synced ${r.synced.length} offline bill${r.synced.length === 1 ? '' : 's'} âœ“`)
+        setSyncNotice(`Synced ${r.synced.length} offline bill${r.synced.length === 1 ? '' : 's'} ✓`)
         setTimeout(() => setSyncNotice(''), 4000)
       }
     } catch (e: any) {
@@ -439,7 +439,7 @@ export default function AdminPOS() {
       const bill = bills.results?.[0]
       if (!bill) { alert('Bill not found'); return }
       const r = await req('POST', `/pos/bills/${bill.id}/return`)
-      if (r.ok) { alert('âœ… Bill returned. Stock restored.'); setShowReturnModal(false); setReturnBillId('') }
+      if (r.ok) { alert('✅ Bill returned. Stock restored.'); setShowReturnModal(false); setReturnBillId('') }
       else alert(r.error || 'Return failed')
     } catch {
       alert('Return requires an online connection to the server.')
@@ -577,7 +577,7 @@ export default function AdminPOS() {
       setCustomerPhone(''); setCustomerName(''); setCustomerEmail(''); setCustomerFound(null)
       setMobileView('products')
       setIsOnline(false)
-      setSyncNotice('Saved offline â€” will auto-sync when back online')
+      setSyncNotice('Saved offline — will auto-sync when back online')
       setTimeout(() => setSyncNotice(''), 5000)
     }
     setProcessing(false)
@@ -629,7 +629,7 @@ export default function AdminPOS() {
   const finalTotal = Math.max(subtotal - discountAmt, 0)
   const change = cashGiven ? Math.max(parseFloat(cashGiven) - finalTotal, 0) : 0
 
-  // â”€â”€ Standalone POS Staff Login Gate â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+  // ── Standalone POS Staff Login Gate ───────────────────────────────────────
   if (authLoading) {
     return (
       <div className="min-h-screen bg-gray-50 flex items-center justify-center">
@@ -662,7 +662,7 @@ export default function AdminPOS() {
           <div className="text-center">
             <img src="/images/chennai-daily-fresh-logo.jpg" alt="CHENNAI DAILY FRESH" className="w-16 h-16 rounded-2xl object-cover mx-auto mb-3 shadow-sm border border-gray-100" />
             <h1 className="text-xl font-extrabold text-gray-900">POS Billing Terminal</h1>
-            <p className="text-xs text-gray-500 mt-1">CHENNAI DAILY FRESH Â· Staff &amp; Cashier Sign In</p>
+            <p className="text-xs text-gray-500 mt-1">CHENNAI DAILY FRESH · Staff &amp; Cashier Sign In</p>
           </div>
 
           {user && user.role !== 'admin' && user.role !== 'staff' ? (
@@ -701,7 +701,7 @@ export default function AdminPOS() {
                   type="password"
                   value={loginPass}
                   onChange={e => setLoginPass(e.target.value)}
-                  placeholder="â€¢â€¢â€¢â€¢â€¢â€¢â€¢â€¢"
+                  placeholder="••••••••"
                   required
                   className="w-full px-3.5 py-2.5 border border-gray-200 rounded-xl text-sm focus:border-brand-500 outline-none"
                 />
@@ -720,7 +720,7 @@ export default function AdminPOS() {
     )
   }
 
-  // â”€â”€ Customer Step â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+  // ── Customer Step ─────────────────────────────────────────────────────────
   if (step === 'customer') {
     return (
       <div className="min-h-screen bg-gray-50 flex items-center justify-center p-4">
@@ -788,7 +788,7 @@ export default function AdminPOS() {
                 </div>
               )}
               {customerFound === false && (
-                <p className="text-xs text-amber-700">New customer â€” enter details below to bill &amp; save:</p>
+                <p className="text-xs text-amber-700">New customer — enter details below to bill &amp; save:</p>
               )}
 
               <div>
@@ -809,7 +809,7 @@ export default function AdminPOS() {
               </button>
               <button onClick={() => { setCustomerPhone(''); setCustomerName(''); setCustomerEmail(''); setCustomerFound(null); setStep('billing') }}
                 className="w-full py-1.5 text-xs text-gray-400 hover:text-gray-600 text-center">
-                Skip â€” Walk-in customer
+                Skip — Walk-in customer
               </button>
             </div>
 
@@ -844,7 +844,7 @@ export default function AdminPOS() {
                     <div className="min-w-0">
                       <p className="text-xs font-bold text-gray-900 truncate">{c.name || 'Customer'}</p>
                       <p className="text-[11px] text-gray-500 truncate">
-                        {c.phone}{c.email ? ` Â· ${c.email}` : ''}
+                        {c.phone}{c.email ? ` · ${c.email}` : ''}
                       </p>
                     </div>
                     <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-gray-100 text-gray-600 flex-shrink-0">
@@ -860,11 +860,11 @@ export default function AdminPOS() {
     )
   }
 
-  // â”€â”€ Billing Interface â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+  // ── Billing Interface ─────────────────────────────────────────────────────
   return (
     <div className="flex flex-col bg-gray-100" style={{ height: isStandalone ? '100vh' : 'calc(100vh - 56px)' }}>
 
-      {/* â”€â”€ TOP BAR â”€â”€ */}
+      {/* ── TOP BAR ── */}
       <div className="flex-shrink-0 bg-navy-900 text-white">
         {/* Main top row */}
         <div className="flex items-center gap-2 px-2 md:px-3 py-2">
@@ -872,6 +872,15 @@ export default function AdminPOS() {
           <button onClick={() => setStep('customer')} className="p-2 rounded-lg hover:bg-white/10 active:bg-white/20 flex-shrink-0 transition-colors">
             <ArrowLeft className="w-5 h-5" />
           </button>
+
+          {/* Brand Logo + Name */}
+          <div className="flex items-center gap-2 pr-2 border-r border-white/15 flex-shrink-0">
+            <img src="/images/chennai-daily-fresh-logo.jpg" alt="Chennai Daily Fresh" className="w-8 h-8 rounded-full object-cover border border-white/30" />
+            <div className="hidden sm:block leading-tight">
+              <p className="text-xs font-extrabold tracking-tight text-white">Chennai Daily Fresh</p>
+              <p className="text-[9px] text-emerald-300 font-semibold">POS Terminal</p>
+            </div>
+          </div>
 
           {/* Customer info - clickable + F3 shortcut */}
           <button
@@ -881,10 +890,10 @@ export default function AdminPOS() {
             className="flex-1 min-w-0 text-left px-2 py-1 -mx-1 rounded-lg hover:bg-white/10 active:bg-white/20 transition-colors"
           >
             <p className="text-xs md:text-sm font-bold truncate flex items-center gap-1.5">
-              <span>{customerName || customerPhone ? `ðŸ‘¤ ${customerName || customerPhone}` : 'ðŸ‘¤ Walk-in'}</span>
-              <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-white/15 text-slate-200 hidden sm:inline">F3 Â· Switch</span>
+              <span>{customerName || customerPhone ? `👤 ${customerName || customerPhone}` : '👤 Walk-in'}</span>
+              <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-white/15 text-slate-200 hidden sm:inline">F3 · Switch</span>
             </p>
-            <p className="text-[9px] text-slate-300 hidden lg:block">F2 Search Â· F3 Customer Â· F4 Pay Â· F6 Hold Â· F7 Recall Â· F8 Summary</p>
+            <p className="text-[9px] text-slate-300 hidden lg:block">F2 Search · F3 Customer · F4 Pay · F6 Hold · F7 Recall · F8 Summary</p>
           </button>
 
           {/* Live Online / Offline + Sync Queue Pill */}
@@ -984,7 +993,7 @@ export default function AdminPOS() {
         </div>
       </div>
 
-      {/* â”€â”€ Sync / Offline Notice Banner â”€â”€ */}
+      {/* ── Sync / Offline Notice Banner ── */}
       {syncNotice && (
         <div className="bg-amber-50 border-b border-amber-200 px-3 py-1.5 text-xs font-semibold text-amber-900 flex items-center justify-between">
           <span>{syncNotice}</span>
@@ -997,14 +1006,14 @@ export default function AdminPOS() {
       {/* Hidden barcode input */}
       <input ref={barcodeRef} onKeyDown={handleBarcodeKey} className="opacity-0 absolute w-0 h-0" tabIndex={-1} readOnly />
 
-      {/* â”€â”€ MAIN CONTENT â”€â”€ */}
+      {/* ── MAIN CONTENT ── */}
       <div className="flex-1 flex min-h-0 overflow-hidden">
 
         {/* LEFT: Category sidebar (desktop only) */}
         <div className="hidden lg:flex flex-col w-40 bg-white border-r border-gray-200 overflow-y-auto flex-shrink-0">
           <button onClick={() => setActiveCat('all')}
             className={`px-4 py-3 text-left text-sm font-bold border-b border-gray-100 ${activeCat === 'all' ? 'bg-brand-500 text-white' : 'text-gray-700 hover:bg-rose-50'}`}>
-            ðŸ›’ All Items
+            🛒 All Items
           </button>
           {categories.map((c: any) => (
             <button key={c.id} onClick={() => setActiveCat(String(c.id))}
@@ -1048,7 +1057,7 @@ export default function AdminPOS() {
                     }
                   }
                 }}
-                placeholder="Search by name or 4-digit POS code (e.g. 1001)â€¦"
+                placeholder="Search by name or 4-digit POS code (e.g. 1001)…"
                 className="w-full pl-9 pr-3 py-2 text-sm border border-gray-200 rounded-lg focus:ring-2 focus:ring-brand-500 outline-none bg-gray-50 transition-all"
               />
               {/* Live Suggestions Dropdown when typing code or name */}
@@ -1072,7 +1081,7 @@ export default function AdminPOS() {
                         <span className="text-xs font-bold text-gray-900 truncate">{p.name}</span>
                       </div>
                       <span className="text-xs font-extrabold text-brand-600 flex-shrink-0">
-                        â‚¹{p.unit_price}/{p.unit === 'g' ? 'pack' : p.unit === 'pcs' ? 'pc' : p.unit}
+                        ₹{p.unit_price}/{p.unit === 'g' ? 'pack' : p.unit === 'pcs' ? 'pc' : p.unit}
                       </span>
                     </button>
                   ))}
@@ -1083,17 +1092,17 @@ export default function AdminPOS() {
             <div className="hidden md:flex items-center justify-between gap-2 text-[10.5px] text-gray-500 bg-rose-50/70 border border-rose-100 rounded-lg px-2.5 py-1">
               <div className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5">
                 <span><kbd className="font-mono font-extrabold text-navy-900">F1</kbd> Codes</span>
-                <span>Â·</span>
+                <span>·</span>
                 <span><kbd className="font-mono font-extrabold text-navy-900">F2</kbd> Search</span>
-                <span>Â·</span>
+                <span>·</span>
                 <span><kbd className="font-mono font-extrabold text-navy-900">F4</kbd> Pay</span>
-                <span>Â·</span>
+                <span>·</span>
                 <span><kbd className="font-mono font-extrabold text-navy-900">F6</kbd> Hold</span>
-                <span>Â·</span>
+                <span>·</span>
                 <span><kbd className="font-mono font-extrabold text-navy-900">F7</kbd> Recall</span>
-                <span>Â·</span>
+                <span>·</span>
                 <span><kbd className="font-mono font-extrabold text-navy-900">F8</kbd> Summary</span>
-                <span>Â·</span>
+                <span>·</span>
                 <span><kbd className="font-mono font-extrabold text-navy-900">Esc</kbd> Back to Search</span>
               </div>
               <button
@@ -1101,7 +1110,7 @@ export default function AdminPOS() {
                 onClick={downloadCodesExcel}
                 className="text-brand-600 hover:text-brand-600 font-bold whitespace-nowrap flex-shrink-0"
               >
-                â¬‡ Excel Codes
+                ⬇ Excel Codes
               </button>
             </div>
             {/* Category chips (mobile + tablet) */}
@@ -1118,7 +1127,7 @@ export default function AdminPOS() {
           {/* Product grid - responsive columns */}
           <div className="flex-1 overflow-y-auto p-2 md:p-3 pb-24 md:pb-4 lg:pb-3">
             {loading ? (
-              <div className="flex items-center justify-center py-20 text-gray-400 text-sm">Loadingâ€¦</div>
+              <div className="flex items-center justify-center py-20 text-gray-400 text-sm">Loading…</div>
             ) : products.length === 0 ? (
               <div className="text-center py-20 text-gray-400 text-sm">No products found</div>
             ) : (
@@ -1135,14 +1144,14 @@ export default function AdminPOS() {
                           onError={(e: any) => {
                             e.target.style.display = 'none'
                             e.target.parentElement.style.background = 'linear-gradient(135deg,#f0fdf4,#dcfce7)'
-                            e.target.parentElement.innerHTML = '<div style="width:100%;height:100%;display:flex;align-items:center;justify-content:center;font-size:2rem">ðŸŒ¿</div>'
+                            e.target.parentElement.innerHTML = '<div style="width:100%;height:100%;display:flex;align-items:center;justify-content:center;font-size:2rem">🌿</div>'
                           }} />
                       </div>
                       {/* Info */}
                       <div className="p-1.5 md:p-2">
                         <p className="text-[11px] md:text-xs font-bold text-gray-900 leading-tight line-clamp-2 min-h-[28px]">{p.name}</p>
                         <p className="text-xs md:text-sm font-extrabold text-brand-600 mt-0.5">
-                          â‚¹{p.unit_price}<span className="text-[9px] md:text-[10px] text-gray-500 font-normal ml-0.5">/{p.unit === 'g' ? 'pack' : p.unit === 'pcs' ? 'pc' : p.unit}</span>
+                          ₹{p.unit_price}<span className="text-[9px] md:text-[10px] text-gray-500 font-normal ml-0.5">/{p.unit === 'g' ? 'pack' : p.unit === 'pcs' ? 'pc' : p.unit}</span>
                         </p>
                       </div>
                       {/* POS Code Badge */}
@@ -1204,8 +1213,8 @@ export default function AdminPOS() {
                     <div className="flex-1 min-w-0">
                       <p className="text-xs md:text-sm font-semibold text-gray-900 truncate">{item.product_name}</p>
                       <p className="text-[11px] text-gray-400 mt-0.5">
-                        â‚¹{item.unit_price} Ã— {formatQty(item.quantity, item.unit)}
-                        {' = '}<span className="font-bold text-brand-500">â‚¹{(item.unit_price * item.quantity).toFixed(2)}</span>
+                        ₹{item.unit_price} × {formatQty(item.quantity, item.unit)}
+                        {' = '}<span className="font-bold text-brand-500">₹{(item.unit_price * item.quantity).toFixed(2)}</span>
                       </p>
                     </div>
                     <div className="flex items-center gap-0.5 flex-shrink-0">
@@ -1234,11 +1243,11 @@ export default function AdminPOS() {
             <div className="px-2.5 md:px-4 py-2 md:py-3 bg-gray-50 space-y-0.5 md:space-y-1">
               <div className="flex justify-between text-xs md:text-sm text-gray-500">
                 <span>{cart.items.length} item{cart.items.length !== 1 ? 's' : ''}</span>
-                <span>â‚¹{cart.subtotal}</span>
+                <span>₹{cart.subtotal}</span>
               </div>
               <div className="flex justify-between font-extrabold text-lg md:text-xl text-gray-900">
                 <span>Total</span>
-                <span className="text-brand-600">â‚¹{cart.total}</span>
+                <span className="text-brand-600">₹{cart.total}</span>
               </div>
             </div>
             <div className="p-2 md:p-3">
@@ -1260,7 +1269,7 @@ export default function AdminPOS() {
             <span>{cart.items.length} item{cart.items.length > 1 ? 's' : ''}</span>
           </div>
           <div className="flex items-center gap-2">
-            <span className="text-lg font-extrabold">â‚¹{cart.total}</span>
+            <span className="text-lg font-extrabold">₹{cart.total}</span>
             <ShoppingCart className="w-5 h-5" />
           </div>
         </button>
@@ -1339,7 +1348,7 @@ export default function AdminPOS() {
               <div>
                 <h3 className="font-extrabold text-base">POS 4-Digit Code Directory (By Category)</h3>
                 <p className="text-[11px] text-purple-200 mt-0.5">
-                  <span className="font-mono font-bold">F1</span> Codes Â· <span className="font-mono font-bold">F2</span> Search Â· <span className="font-mono font-bold">F4</span> Pay Â· <span className="font-mono font-bold">F6</span> Hold Â· <span className="font-mono font-bold">F7</span> Recall Â· <span className="font-mono font-bold">F8</span> Summary Â· <span className="font-mono font-bold">Esc</span> Search
+                  <span className="font-mono font-bold">F1</span> Codes · <span className="font-mono font-bold">F2</span> Search · <span className="font-mono font-bold">F4</span> Pay · <span className="font-mono font-bold">F6</span> Hold · <span className="font-mono font-bold">F7</span> Recall · <span className="font-mono font-bold">F8</span> Summary · <span className="font-mono font-bold">Esc</span> Search
                 </p>
               </div>
               <div className="flex items-center gap-2 flex-shrink-0">
@@ -1355,7 +1364,7 @@ export default function AdminPOS() {
                   onClick={downloadCodesExcel}
                   className="px-3 py-1.5 bg-emerald-500 hover:bg-emerald-400 text-white text-xs font-extrabold rounded-lg shadow-sm transition-colors"
                 >
-                  â¬‡ Download Excel
+                  ⬇ Download Excel
                 </button>
                 <button
                   type="button"
@@ -1382,7 +1391,7 @@ export default function AdminPOS() {
                     <div className="sticky top-0 bg-rose-50 px-4 py-2 border-y border-rose-100 flex items-center justify-between">
                       <span className="text-xs font-extrabold text-navy-900 uppercase tracking-wide">{catName}</span>
                       <span className="text-[11px] font-mono font-bold text-brand-600">
-                        {items[0]?.pos_number || ''} â€“ {items[items.length - 1]?.pos_number || ''} ({items.length})
+                        {items[0]?.pos_number || ''} – {items[items.length - 1]?.pos_number || ''} ({items.length})
                       </span>
                     </div>
                     <div className="divide-y divide-gray-100">
@@ -1407,7 +1416,7 @@ export default function AdminPOS() {
                             </div>
                           </div>
                           <span className="text-sm font-extrabold text-brand-600 flex-shrink-0">
-                            â‚¹{p.unit_price}/{p.unit === 'g' ? 'pack' : p.unit === 'pcs' ? 'pc' : p.unit}
+                            ₹{p.unit_price}/{p.unit === 'g' ? 'pack' : p.unit === 'pcs' ? 'pc' : p.unit}
                           </span>
                         </button>
                       ))}
@@ -1445,14 +1454,14 @@ export default function AdminPOS() {
                 {cart.items.map((i: any) => (
                   <div key={i.product_id} className="flex justify-between text-sm">
                     <span className="text-gray-700">{i.product_name} <span className="text-gray-400">({formatQty(i.quantity, i.unit)})</span></span>
-                    <span className="font-bold text-gray-900">â‚¹{(i.unit_price * i.quantity).toFixed(2)}</span>
+                    <span className="font-bold text-gray-900">₹{(i.unit_price * i.quantity).toFixed(2)}</span>
                   </div>
                 ))}
               </div>
               <div>
                 <p className="text-xs font-bold text-gray-500 uppercase mb-2">Payment Method</p>
                 <div className="grid grid-cols-3 gap-2">
-                  {[{ v: 'cash', label: 'ðŸ’µ Cash' }, { v: 'upi', label: 'ðŸ“± UPI' }, { v: 'card', label: 'ðŸ’³ Card' }].map(m => (
+                  {[{ v: 'cash', label: '💵 Cash' }, { v: 'upi', label: '📱 UPI' }, { v: 'card', label: '💳 Card' }].map(m => (
                     <button key={m.v} onClick={() => setPayMethod(m.v)}
                       className={`py-3 rounded-2xl text-sm font-bold border-2 transition-all active:scale-95 ${payMethod === m.v ? 'border-brand-500 bg-rose-50 text-brand-600' : 'border-gray-200 text-gray-600 hover:border-gray-300'}`}>
                       {m.label}
@@ -1462,32 +1471,32 @@ export default function AdminPOS() {
               </div>
               <div className="flex gap-3">
                 <div className="flex-1">
-                  <p className="text-xs font-bold text-gray-500 uppercase mb-1">Discount (â‚¹)</p>
+                  <p className="text-xs font-bold text-gray-500 uppercase mb-1">Discount (₹)</p>
                   <input type="number" value={discount} onChange={e => setDiscount(e.target.value)} placeholder="0"
                     className="w-full px-3 py-2.5 border-2 border-gray-200 rounded-xl text-sm focus:border-brand-500 outline-none" />
                 </div>
                 {payMethod === 'cash' && (
                   <div className="flex-1">
-                    <p className="text-xs font-bold text-gray-500 uppercase mb-1">Cash Given (â‚¹)</p>
+                    <p className="text-xs font-bold text-gray-500 uppercase mb-1">Cash Given (₹)</p>
                     <input type="number" value={cashGiven} onChange={e => setCashGiven(e.target.value)} placeholder={finalTotal.toFixed(2)}
                       className="w-full px-3 py-2.5 border-2 border-gray-200 rounded-xl text-sm focus:border-brand-500 outline-none" />
                   </div>
                 )}
               </div>
               <div className="bg-rose-50 border-2 border-rose-200 rounded-2xl p-4 space-y-2">
-                <div className="flex justify-between text-sm text-gray-600"><span>Subtotal</span><span>â‚¹{subtotal.toFixed(2)}</span></div>
-                {discountAmt > 0 && <div className="flex justify-between text-sm text-red-600 font-semibold"><span>Discount</span><span>-â‚¹{discountAmt.toFixed(2)}</span></div>}
-                <div className="flex justify-between text-2xl font-extrabold pt-2 border-t border-rose-200"><span>Total</span><span className="text-brand-600">â‚¹{finalTotal.toFixed(2)}</span></div>
+                <div className="flex justify-between text-sm text-gray-600"><span>Subtotal</span><span>₹{subtotal.toFixed(2)}</span></div>
+                {discountAmt > 0 && <div className="flex justify-between text-sm text-red-600 font-semibold"><span>Discount</span><span>-₹{discountAmt.toFixed(2)}</span></div>}
+                <div className="flex justify-between text-2xl font-extrabold pt-2 border-t border-rose-200"><span>Total</span><span className="text-brand-600">₹{finalTotal.toFixed(2)}</span></div>
                 {payMethod === 'cash' && cashGiven && parseFloat(cashGiven) >= finalTotal && (
                   <div className="flex justify-between text-base font-bold text-blue-700 bg-blue-50 rounded-xl px-3 py-2 mt-1">
-                    <span>Change</span><span>â‚¹{change.toFixed(2)}</span>
+                    <span>Change</span><span>₹{change.toFixed(2)}</span>
                   </div>
                 )}
               </div>
               <button onClick={doCheckout} disabled={processing || !cart.items.length}
                 className="w-full py-4 bg-brand-500 text-white font-extrabold text-lg rounded-2xl hover:bg-brand-600 disabled:opacity-50 flex items-center justify-center gap-2 active:scale-[0.98] shadow-lg shadow-brand-500/20">
                 <Banknote className="w-5 h-5" />
-                {processing ? 'Processingâ€¦' : `Collect â‚¹${finalTotal.toFixed(2)}`}
+                {processing ? 'Processing…' : `Collect ₹${finalTotal.toFixed(2)}`}
               </button>
             </div>
           </div>
@@ -1502,9 +1511,9 @@ export default function AdminPOS() {
               <CheckCircle className="w-10 h-10 text-brand-500" />
             </div>
             <h2 className="text-2xl font-extrabold text-gray-900">Sale Complete!</h2>
-            <p className="text-3xl font-extrabold text-brand-600 mt-2">â‚¹{completedBill.bill.total}</p>
+            <p className="text-3xl font-extrabold text-brand-600 mt-2">₹{completedBill.bill.total}</p>
             <p className="text-sm text-gray-400 mt-1">Bill #{completedBill.bill.bill_number}</p>
-            {change > 0 && <p className="mt-3 text-lg font-bold text-blue-600 bg-blue-50 rounded-2xl py-3">Return â‚¹{change.toFixed(2)} change</p>}
+            {change > 0 && <p className="mt-3 text-lg font-bold text-blue-600 bg-blue-50 rounded-2xl py-3">Return ₹{change.toFixed(2)} change</p>}
             <div className="flex gap-3 mt-5">
               <button onClick={() => { printBill(completedBill.bill, completedBill.items, completedBill.bill?.customer_name || '', completedBill.bill?.customer_phone || '', lastPayMethod, lastDiscount); setCompletedBill(null) }}
                 className="flex-1 py-3.5 border-2 border-brand-500 text-brand-600 font-bold rounded-2xl hover:bg-rose-50 flex items-center justify-center gap-2 active:scale-95">
@@ -1533,7 +1542,7 @@ export default function AdminPOS() {
                 <div key={b.id} className="flex items-center gap-3 p-3.5 bg-yellow-50 border border-yellow-200 rounded-2xl">
                   <div className="flex-1 min-w-0">
                     <p className="font-bold text-sm text-gray-900">{b.label}</p>
-                    <p className="text-xs text-gray-500">{b.items.length} items Â· â‚¹{b.subtotal}</p>
+                    <p className="text-xs text-gray-500">{b.items.length} items · ₹{b.subtotal}</p>
                   </div>
                   <button onClick={() => recallBill(b.id)} className="px-4 py-2 bg-brand-500 text-white text-xs font-bold rounded-xl hover:bg-brand-600 active:scale-95">Recall</button>
                   <button onClick={() => deleteParked(b.id)} className="p-2 bg-red-50 text-red-400 rounded-xl hover:bg-red-100 active:scale-95"><Trash2 className="w-4 h-4" /></button>
@@ -1549,18 +1558,18 @@ export default function AdminPOS() {
         <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/50 p-0 sm:p-4" onClick={() => setShowDaySummary(false)}>
           <div className="bg-white w-full sm:w-96 rounded-t-3xl sm:rounded-2xl shadow-2xl max-h-[85vh] overflow-y-auto" onClick={e => e.stopPropagation()}>
             <div className="flex items-center justify-between px-5 py-4 border-b sticky top-0 bg-white z-10">
-              <h2 className="font-bold text-lg">Day Summary â€” {daySummary.date}</h2>
+              <h2 className="font-bold text-lg">Day Summary — {daySummary.date}</h2>
               <button onClick={() => setShowDaySummary(false)} className="p-2 rounded-xl hover:bg-gray-100"><X className="w-5 h-5 text-gray-400" /></button>
             </div>
             <div className="p-5 space-y-4">
               <div className="grid grid-cols-2 gap-3">
                 {[
                   { label: 'Total Bills', val: daySummary.total_bills, color: 'bg-blue-50 text-blue-700 border-blue-100' },
-                  { label: 'Revenue', val: `â‚¹${parseFloat(daySummary.total_revenue || 0).toLocaleString()}`, color: 'bg-rose-50 text-brand-600 border-rose-100' },
-                  { label: 'Cash', val: `â‚¹${parseFloat(daySummary.cash || 0).toFixed(0)}`, color: 'bg-yellow-50 text-yellow-700 border-yellow-100' },
-                  { label: 'UPI', val: `â‚¹${parseFloat(daySummary.upi || 0).toFixed(0)}`, color: 'bg-purple-50 text-purple-700 border-purple-100' },
-                  { label: 'Card', val: `â‚¹${parseFloat(daySummary.card || 0).toFixed(0)}`, color: 'bg-indigo-50 text-indigo-700 border-indigo-100' },
-                  { label: 'Discounts', val: `â‚¹${parseFloat(daySummary.total_discount || 0).toFixed(0)}`, color: 'bg-red-50 text-red-700 border-red-100' },
+                  { label: 'Revenue', val: `₹${parseFloat(daySummary.total_revenue || 0).toLocaleString()}`, color: 'bg-rose-50 text-brand-600 border-rose-100' },
+                  { label: 'Cash', val: `₹${parseFloat(daySummary.cash || 0).toFixed(0)}`, color: 'bg-yellow-50 text-yellow-700 border-yellow-100' },
+                  { label: 'UPI', val: `₹${parseFloat(daySummary.upi || 0).toFixed(0)}`, color: 'bg-purple-50 text-purple-700 border-purple-100' },
+                  { label: 'Card', val: `₹${parseFloat(daySummary.card || 0).toFixed(0)}`, color: 'bg-indigo-50 text-indigo-700 border-indigo-100' },
+                  { label: 'Discounts', val: `₹${parseFloat(daySummary.total_discount || 0).toFixed(0)}`, color: 'bg-red-50 text-red-700 border-red-100' },
                 ].map(c => (
                   <div key={c.label} className={`p-4 rounded-2xl border ${c.color}`}>
                     <p className="text-[10px] font-bold uppercase opacity-60 mb-1">{c.label}</p>
@@ -1575,7 +1584,7 @@ export default function AdminPOS() {
                     {daySummary.top_products.slice(0, 5).map((p: any, i: number) => (
                       <div key={i} className="flex justify-between items-center text-sm">
                         <span className="text-gray-700 font-medium">{p.name}</span>
-                        <span className="font-bold text-brand-600 text-xs">{parseFloat(p.total_qty).toFixed(2)}{p.unit} Â· â‚¹{parseFloat(p.revenue).toFixed(0)}</span>
+                        <span className="font-bold text-brand-600 text-xs">{parseFloat(p.total_qty).toFixed(2)}{p.unit} · ₹{parseFloat(p.revenue).toFixed(0)}</span>
                       </div>
                     ))}
                   </div>
@@ -1648,7 +1657,7 @@ export default function AdminPOS() {
                   </p>
                 )}
                 {customerFound === false && (
-                  <p className="text-xs text-amber-700">New customer â€” enter name below</p>
+                  <p className="text-xs text-amber-700">New customer — enter name below</p>
                 )}
                 <div>
                   <label className="block text-xs font-semibold text-gray-700 mb-1">Customer Name</label>
@@ -1701,7 +1710,7 @@ export default function AdminPOS() {
                     >
                       <div className="min-w-0">
                         <p className="text-xs font-bold text-gray-900 truncate">{c.name || 'Customer'}</p>
-                        <p className="text-[11px] text-gray-500 truncate">{c.phone}{c.email ? ` Â· ${c.email}` : ''}</p>
+                        <p className="text-[11px] text-gray-500 truncate">{c.phone}{c.email ? ` · ${c.email}` : ''}</p>
                       </div>
                       <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-gray-100 text-gray-600 flex-shrink-0">
                         {c.source || 'Saved'}
@@ -1717,4 +1726,3 @@ export default function AdminPOS() {
     </div>
   )
 }
-
