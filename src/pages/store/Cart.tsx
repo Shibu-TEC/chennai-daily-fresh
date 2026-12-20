@@ -47,6 +47,10 @@ export default function Cart() {
   // Checkout form
   const [form, setForm] = useState({ name: '', phone: '', email: '', address: '', doorNo: '', landmark: '', notes: '', payment_method: 'cod' })
   const [recipientMode, setRecipientMode] = useState<'self' | 'someone_else'>('self')
+  const [addressTag, setAddressTag] = useState<'Home' | 'Work' | 'Other'>('Home')
+  const [savedAddresses, setSavedAddresses] = useState<Record<string, any>>(() => {
+    try { return JSON.parse(localStorage.getItem('chennai_daily_fresh_saved_addresses') || '{}') } catch { return {} }
+  })
   const [pincodeQuery, setPincodeQuery] = useState('')
   const [checkingPincode, setCheckingPincode] = useState(false)
   const [pincodeMsg, setPincodeMsg] = useState('')
@@ -279,7 +283,22 @@ export default function Cart() {
     const mapLink = rangeStatus?.lat && rangeStatus?.lng
       ? `Map: https://maps.google.com/?q=${rangeStatus.lat},${rangeStatus.lng}`
       : ''
-    const recipientTag = recipientMode === 'someone_else' ? 'For: Someone Else' : ''
+    const recipientTag = `[${addressTag}]${recipientMode === 'someone_else' ? ' For: Someone Else' : ''}`
+    try {
+      const nextSaved = {
+        ...savedAddresses,
+        [addressTag]: {
+          doorNo: form.doorNo.trim(),
+          address: form.address.trim(),
+          landmark: form.landmark.trim(),
+          name: form.name.trim(),
+          phone: form.phone.trim(),
+          rangeStatus,
+        },
+      }
+      setSavedAddresses(nextSaved)
+      localStorage.setItem('chennai_daily_fresh_saved_addresses', JSON.stringify(nextSaved))
+    } catch {}
     setPlacing(true)
     try {
       const res = await fetch('/api/orders', {
@@ -653,32 +672,56 @@ export default function Cart() {
               {errors.date && !selectedDate && <p className="text-xs text-red-500 mt-1"> {errors.date}</p>}
             </div>
 
-            {/* Delivering To Toggle */}
-            <div>
-              <label className="block text-xs font-semibold text-gray-700 mb-1.5">Who is this order for?</label>
-              <div className="grid grid-cols-2 gap-2">
+            {/* Address Type Chips: Home / Work / Other + Recipient Toggle */}
+            <div className="space-y-2.5">
+              <div className="flex items-center justify-between">
+                <label className="block text-xs font-semibold text-gray-700">Save / Deliver As</label>
                 <button
                   type="button"
-                  onClick={() => setRecipientMode('self')}
-                  className={`py-2 px-3 rounded-xl text-xs font-bold border-2 transition-all ${
-                    recipientMode === 'self'
-                      ? 'border-zepto-700 bg-zepto-50 text-zepto-800'
-                      : 'border-gray-200 text-gray-600 hover:border-zepto-200'
-                  }`}
+                  onClick={() => setRecipientMode(m => m === 'self' ? 'someone_else' : 'self')}
+                  className="text-[11px] font-bold text-zepto-700 hover:text-brand-600 underline"
                 >
-                  For Myself
+                  {recipientMode === 'someone_else' ? 'Switch to Ordering for Myself' : 'Ordering for Someone Else?'}
                 </button>
-                <button
-                  type="button"
-                  onClick={() => setRecipientMode('someone_else')}
-                  className={`py-2 px-3 rounded-xl text-xs font-bold border-2 transition-all ${
-                    recipientMode === 'someone_else'
-                      ? 'border-zepto-700 bg-zepto-50 text-zepto-800'
-                      : 'border-gray-200 text-gray-600 hover:border-zepto-200'
-                  }`}
-                >
-                  For Someone Else
-                </button>
+              </div>
+              <div className="grid grid-cols-3 gap-2">
+                {([
+                  { key: 'Home', label: '🏠 Home' },
+                  { key: 'Work', label: '🏢 Work' },
+                  { key: 'Other', label: '📍 Other' },
+                ] as const).map(({ key, label }) => {
+                  const hasSaved = Boolean(savedAddresses[key]?.address)
+                  return (
+                    <button
+                      key={key}
+                      type="button"
+                      onClick={() => {
+                        setAddressTag(key)
+                        if (key === 'Other') setRecipientMode('someone_else')
+                        const saved = savedAddresses[key]
+                        if (saved) {
+                          setForm(prev => ({
+                            ...prev,
+                            doorNo: saved.doorNo || prev.doorNo,
+                            address: saved.address || prev.address,
+                            landmark: saved.landmark || prev.landmark,
+                            name: saved.name || prev.name,
+                            phone: saved.phone || prev.phone,
+                          }))
+                          if (saved.rangeStatus) setRangeStatus(saved.rangeStatus)
+                        }
+                      }}
+                      className={`py-2 px-2.5 rounded-xl text-xs font-bold border-2 transition-all flex flex-col items-center ${
+                        addressTag === key
+                          ? 'border-zepto-700 bg-zepto-50 text-zepto-800 shadow-sm'
+                          : 'border-gray-200 text-gray-700 hover:border-zepto-200'
+                      }`}
+                    >
+                      <span>{label}</span>
+                      {hasSaved && <span className="text-[9px] font-semibold text-forest-700">Saved</span>}
+                    </button>
+                  )
+                })}
               </div>
             </div>
 
@@ -731,7 +774,7 @@ export default function Cart() {
                         : <CheckCircle className="w-4 h-4 text-emerald-600 flex-shrink-0 mt-0.5" />}
                       <span>
                         {rangeStatus.in_range === false
-                          ? `You are far away (${rangeStatus.distance_km || ''} km). We deliver surrounding Chennai Main Hub (${rangeStatus.max_km || 10} km radius) — please enter the delivery area's 6-digit pincode below if ordering for someone there:`
+                          ? `You are outside our ${rangeStatus.max_km || 10} km delivery zone (${rangeStatus.distance_km || ''} km away). You can still add an address for another person near our Chennai delivery area — enter their 6-digit pincode below:`
                           : (rangeStatus.message || `${rangeStatus.name} — within delivery zone (GPS pin saved for rider)`)}
                       </span>
                     </span>
