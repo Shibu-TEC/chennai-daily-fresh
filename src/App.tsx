@@ -126,10 +126,8 @@ export default function App() {
         <Route path="/subscriptions" element={<Subscriptions />} />
         <Route path="/packages" element={<PackagesPage />} />
         <Route path="/legal/:slug" element={<LegalPage />} />
+        <Route path="/chat" element={<Chat />} />
       </Route>
-
-      {/* Chat (full-screen) */}
-      <Route path="/chat" element={<Chat />} />
 
       {/* Community */}
       <Route path="/community" element={<CommunityRedirect />} />

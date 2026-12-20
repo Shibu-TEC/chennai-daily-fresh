@@ -186,7 +186,7 @@ export default function Chat() {
   })()
 
   return (
-    <div className="fixed inset-0 z-40 flex flex-col bg-white lg:bg-gray-100 h-[100dvh] pb-[58px] lg:pb-0">
+    <div className="fixed inset-0 z-40 flex flex-col bg-white h-[100dvh] pb-[58px] lg:static lg:inset-auto lg:z-auto lg:bg-gray-100 lg:h-[calc(100dvh-116px)] lg:pb-0">
       {/* Desktop wrapper */}
       <div className="flex-1 flex flex-col min-h-0 lg:max-w-2xl lg:w-full lg:mx-auto lg:my-6 lg:rounded-2xl lg:shadow-xl lg:border lg:border-gray-200 lg:overflow-hidden bg-white">
         {/* Header — Zepto Purple */}
