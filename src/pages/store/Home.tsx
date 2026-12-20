@@ -402,7 +402,16 @@ export default function Home() {
             {banners.length > 0 ? (
               <div
                 className="relative min-h-[200px] sm:min-h-[260px] lg:aspect-[2.6/1] flex items-center cursor-pointer"
-                style={{ background: banners[slideIdx]?.background_color || '#3B007A' }}
+                style={{
+                  background:
+                    banners[slideIdx]?.background_color === '#064E3B'
+                      ? 'linear-gradient(135deg, #064E3B 0%, #047857 55%, #10B981 100%)'
+                      : banners[slideIdx]?.background_color === '#831843'
+                        ? 'linear-gradient(135deg, #831843 0%, #BE185D 55%, #EC4899 100%)'
+                        : banners[slideIdx]?.background_color === '#3B007A' || !banners[slideIdx]?.background_color
+                          ? 'linear-gradient(135deg, #3B007A 0%, #5B11A8 55%, #7C22CE 100%)'
+                          : banners[slideIdx].background_color
+                }}
                 onClick={() => banners[slideIdx]?.link_url && (window.location.href = banners[slideIdx].link_url)}
               >
                 {banners[slideIdx]?.image && (
