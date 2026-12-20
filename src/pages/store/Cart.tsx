@@ -45,7 +45,7 @@ export default function Cart() {
   const [subDiscount, setSubDiscount] = useState<any>(null)
 
   // Checkout form
-  const [form, setForm] = useState({ name: '', phone: '', email: '', doorNo: '', address: '', notes: '', payment_method: 'cod' })
+  const [form, setForm] = useState({ name: '', phone: '', email: '', doorNo: '', address: '', city: '', state: '', notes: '', payment_method: 'cod' })
   const [errors, setErrors] = useState<any>({})
   const [placing, setPlacing] = useState(false)
   const [order, setOrder] = useState<any>(null)
@@ -134,6 +134,8 @@ export default function Cart() {
           ])
           const fullAddr = nomRes?.display_name || `${lat}, ${lng}`
           const detectedPin = nomRes?.address?.postcode ? String(nomRes.address.postcode).replace(/\D/g, '').slice(0, 6) : ''
+          const detectedCity = nomRes?.address?.city || nomRes?.address?.town || nomRes?.address?.state_district || ''
+          const detectedState = nomRes?.address?.state || ''
           setDeliveryCoords({ lat, lng })
           if (detectedPin) setDeliveryPincode(detectedPin)
           const shortName = nomRes?.address?.suburb || nomRes?.address?.city || nomRes?.address?.town || 'Current Location'
@@ -150,7 +152,12 @@ export default function Cart() {
           setRangeStatus(meta)
           if (meta.in_range) {
             setDeliveryMode('gps')
-            setForm(prev => ({ ...prev, address: fullAddr }))
+            setForm(prev => ({
+              ...prev,
+              address: fullAddr,
+              city: detectedCity || prev.city,
+              state: detectedState || prev.state,
+            }))
           } else {
             setDeliveryMode('pincode')
             setPincodeResult(null)
@@ -185,6 +192,8 @@ export default function Cart() {
       email: prev.email || user?.email || '',
       doorNo: addr.door_no || '',
       address: addr.full_address || '',
+      city: addr.city || '',
+      state: addr.state || '',
     }))
     if (addr.pincode) {
       setDeliveryPincode(String(addr.pincode))
@@ -328,6 +337,8 @@ export default function Cart() {
     if (!form.phone.trim()) e.phone = 'Recipient phone is required'
     if (!form.doorNo.trim()) e.doorNo = 'Enter Door / Flat No. & Landmark'
     if (!form.address.trim()) e.address = 'Required'
+    if ((selectedAddrId === 'new' || editingSavedAddr) && !form.city.trim()) e.city = 'City is required'
+    if ((selectedAddrId === 'new' || editingSavedAddr) && !form.state.trim()) e.state = 'State is required'
     if (deliveryMode === 'pincode' && !/^\d{6}$/.test(deliveryPincode.trim())) {
       e.pincode = 'Enter a valid 6-digit delivery pincode'
     }
@@ -350,6 +361,8 @@ export default function Cart() {
     const combinedAddress = [
       form.doorNo.trim(),
       form.address.trim(),
+      form.city.trim(),
+      form.state.trim(),
       deliveryPincode.trim() ? `Pincode: ${deliveryPincode.trim()}` : '',
     ].filter(Boolean).join(', ')
     const mapNote = deliveryCoords ? `Map: https://maps.google.com/?q=${deliveryCoords.lat},${deliveryCoords.lng}` : ''
@@ -384,6 +397,8 @@ export default function Cart() {
               label: saveAddrLabel,
               full_address: form.address.trim(),
               door_no: form.doorNo.trim(),
+              city: form.city.trim(),
+              state: form.state.trim(),
               pincode: deliveryPincode.trim(),
               lat: deliveryCoords?.lat ?? null,
               lng: deliveryCoords?.lng ?? null,
@@ -403,6 +418,8 @@ export default function Cart() {
                 label: currentAddr.label || 'Home',
                 full_address: form.address.trim(),
                 door_no: form.doorNo.trim(),
+                city: form.city.trim() || currentAddr.city || '',
+                state: form.state.trim() || currentAddr.state || '',
                 pincode: deliveryPincode.trim() || currentAddr.pincode || '',
                 lat: deliveryCoords?.lat ?? currentAddr.lat ?? null,
                 lng: deliveryCoords?.lng ?? currentAddr.lng ?? null,
@@ -741,7 +758,7 @@ export default function Cart() {
                       setSelectedAddrId('new')
                       setEditingSavedAddr(true)
                       setSaveAddrEnabled(true)
-                      setForm(prev => ({ ...prev, doorNo: '', address: '' }))
+                      setForm(prev => ({ ...prev, doorNo: '', address: '', city: '', state: '' }))
                     }}
                     className={`text-xs font-bold ${selectedAddrId === 'new' ? 'text-brand-600 underline' : 'text-gray-500 hover:text-brand-600'}`}
                   >
@@ -839,7 +856,7 @@ export default function Cart() {
                       Delivering to {form.name} {form.phone ? `· ${form.phone}` : ''}
                     </p>
                     <p className="text-gray-700 leading-relaxed">
-                      {[form.doorNo, form.address].filter(Boolean).join(', ')}
+                      {[form.doorNo, form.address, form.city, form.state, deliveryPincode].filter(Boolean).join(', ')}
                     </p>
                   </div>
                   <button
@@ -1011,6 +1028,23 @@ export default function Cart() {
               {errors.address && <p className="text-xs text-red-500 mt-0.5">{errors.address}</p>}
             </div>
 
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <label className="block text-xs font-semibold text-gray-700 mb-1">City*</label>
+                <input value={form.city} onChange={e => f('city', e.target.value)}
+                  placeholder="e.g. Chennai"
+                  className={`w-full px-3 py-2.5 border rounded-xl text-sm outline-none focus:ring-2 focus:ring-brand-500 ${errors.city ? 'border-red-300' : 'border-gray-200'}`} />
+                {errors.city && <p className="text-xs text-red-500 mt-0.5">{errors.city}</p>}
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-gray-700 mb-1">State*</label>
+                <input value={form.state} onChange={e => f('state', e.target.value)}
+                  placeholder="e.g. Tamil Nadu"
+                  className={`w-full px-3 py-2.5 border rounded-xl text-sm outline-none focus:ring-2 focus:ring-brand-500 ${errors.state ? 'border-red-300' : 'border-gray-200'}`} />
+                {errors.state && <p className="text-xs text-red-500 mt-0.5">{errors.state}</p>}
+              </div>
+            </div>
+
             {/* Save Address As (Home / Work / Other) */}
             {selectedAddrId === 'new' && (
               <div className="p-3 bg-gray-50 border border-gray-200 rounded-xl space-y-2">
@@ -1065,6 +1099,8 @@ export default function Cart() {
                         label: currentAddr.label || 'Home',
                         full_address: form.address.trim(),
                         door_no: form.doorNo.trim(),
+                        city: form.city.trim() || currentAddr.city || '',
+                        state: form.state.trim() || currentAddr.state || '',
                         pincode: deliveryPincode.trim() || currentAddr.pincode || '',
                         lat: deliveryCoords?.lat ?? currentAddr.lat ?? null,
                         lng: deliveryCoords?.lng ?? currentAddr.lng ?? null,
