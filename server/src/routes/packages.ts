@@ -53,6 +53,21 @@ router.get('/all', auth, async (req: Request, res: Response) => {
   } catch (e: any) { res.status(500).json({ error: e.message }) }
 })
 
+router.get('/my', auth, async (req: Request, res: Response) => {
+  try {
+    const userId = (req as any).user.id
+    const { rows } = await query(
+      `SELECT pp.*, pd.name AS package_name, pd.description, pd.min_weight_kg, pd.max_weight_kg
+       FROM package_purchases pp
+       JOIN package_deals pd ON pd.id = pp.package_id
+       WHERE pp.customer_id=$1
+       ORDER BY pp.purchase_date DESC`,
+      [userId]
+    )
+    res.json({ results: rows })
+  } catch (e: any) { res.json({ results: [] }) }
+})
+
 router.get('/:id', async (req: Request, res: Response) => {
   try {
     const { rows: [pkg] } = await query(

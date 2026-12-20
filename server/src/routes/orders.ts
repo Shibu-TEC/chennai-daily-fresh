@@ -164,6 +164,25 @@ router.patch('/:id', auth, async (req: Request, res: Response) => {
       if (status === 'shipped' || status === 'out_for_delivery') onOutForDelivery(order).catch(console.error)
       if (status === 'delivered' && order.user_id) {
         await awardOrderPoints(order.user_id, parseFloat(order.total_amount), order.order_number)
+        // Auto-activate any pending premium plans, veggie boxes, and package purchases for this order/customer
+        await dualWrite(
+          `UPDATE customer_subscriptions cs
+           SET status='active', payment_status='success', start_date=NOW(),
+               end_date=NOW() + INTERVAL '1 month' * COALESCE((SELECT duration_months FROM subscription_plans WHERE id=cs.plan_id), 1),
+               updated_at=NOW()
+           WHERE cs.customer_id=$1 AND cs.status='pending'
+             AND (cs.payment_reference=$2 OR cs.admin_notes LIKE '%' || $2 || '%')`,
+          [order.user_id, order.order_number]
+        ).catch(() => {})
+        await dualWrite(
+          `UPDATE milk_subscriptions SET status='active', payment_status='success', start_date=COALESCE(start_date, CURRENT_DATE), updated_at=NOW()
+           WHERE customer_id=$1 AND status='pending'`,
+          [order.user_id]
+        ).catch(() => {})
+        await dualWrite(
+          `UPDATE package_purchases SET status='active' WHERE customer_id=$1 AND status='pending'`,
+          [order.user_id]
+        ).catch(() => {})
       }
 
       // Push notification on status change
