@@ -745,11 +745,11 @@ export default function Cart() {
           </div>
 
           {/* Loyalty Rewards */}
-          {loyaltyInfo && loyaltyInfo.rewards_enabled !== false && loyaltyInfo.balance > 0 && (
+          {loyaltyInfo && loyaltyInfo.rewards_enabled !== false && (
             <div className="bg-white rounded-2xl border border-amber-200/80 shadow-sm p-4">
               <div className="flex items-center justify-between gap-3">
                 <div className="min-w-0">
-                  <p className="text-xs font-bold text-gray-900 flex items-center gap-1.5">
+                  <p className="text-xs font-bold text-gray-900 flex items-center gap-1.5 flex-wrap">
                     <span>🎁</span>
                     <span>Loyalty Rewards</span>
                     <span className="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-amber-100 text-amber-800">
@@ -764,7 +764,9 @@ export default function Cart() {
                     </p>
                   ) : (
                     <p className="text-[11px] text-gray-500 mt-0.5">
-                      Earn {Math.max(10 - loyaltyInfo.balance, 0)} more points (min 10 pts) to redeem at checkout.
+                      {loyaltyInfo.balance === 0
+                        ? 'Earn 1 pt per ₹100 on delivered orders (min 10 pts to redeem).'
+                        : `Earn ${Math.max(10 - loyaltyInfo.balance, 0)} more points (min 10 pts) to redeem at checkout.`}
                     </p>
                   )}
                 </div>
