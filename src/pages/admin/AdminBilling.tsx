@@ -1,5 +1,15 @@
 import { useState, useEffect } from 'react'
-import { Search, Eye, X, Download, FileText } from 'lucide-react'
+import { Search, Eye, X, Download, FileText, RefreshCw, CloudOff } from 'lucide-react'
+
+const LS_OFFLINE_QUEUE = 'vfm_pos_offline_queue'
+
+function readOfflineQueue(): any[] {
+  try {
+    const raw = localStorage.getItem(LS_OFFLINE_QUEUE)
+    const parsed = raw ? JSON.parse(raw) : []
+    return Array.isArray(parsed) ? parsed : []
+  } catch { return [] }
+}
 
 const req = (m: string, p: string, b?: any) => fetch('/api' + p, {
   method: m, credentials: 'include',
@@ -13,6 +23,24 @@ export default function AdminBilling() {
   const [search, setSearch] = useState('')
   const [selected, setSelected] = useState<any>(null)
   const [detailLoading, setDetailLoading] = useState(false)
+  const [offlineQueue, setOfflineQueue] = useState<any[]>(readOfflineQueue)
+  const [syncing, setSyncing] = useState(false)
+
+  const syncNow = async () => {
+    const q = readOfflineQueue()
+    if (!q.length) return
+    setSyncing(true)
+    try {
+      const r = await req('POST', '/pos/sync-offline', { bills: q })
+      if (r.success && Array.isArray(r.synced)) {
+        const rem = q.filter((b: any) => !r.synced.includes(b.bill_number))
+        localStorage.setItem(LS_OFFLINE_QUEUE, JSON.stringify(rem))
+        setOfflineQueue(rem)
+        load(search)
+      }
+    } catch {}
+    setSyncing(false)
+  }
 
   const load = (q = '') => {
     setLoading(true)
@@ -72,6 +100,44 @@ export default function AdminBilling() {
         />
       </div>
 
+      {/* Pending Offline Bills (not yet synced to server) */}
+      {offlineQueue.length > 0 && (
+        <div className="bg-amber-50 border border-amber-200 rounded-2xl p-4 space-y-2.5">
+          <div className="flex items-center justify-between gap-3">
+            <div className="flex items-center gap-2 text-amber-900">
+              <CloudOff className="w-4 h-4 text-amber-600 flex-shrink-0" />
+              <span className="text-sm font-extrabold">
+                {offlineQueue.length} Offline Bill{offlineQueue.length > 1 ? 's' : ''} Pending Sync
+              </span>
+            </div>
+            <button
+              type="button"
+              onClick={syncNow}
+              disabled={syncing}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-amber-600 hover:bg-amber-700 disabled:opacity-50 text-white text-xs font-bold rounded-lg transition-colors"
+            >
+              <RefreshCw className={`w-3.5 h-3.5 ${syncing ? 'animate-spin' : ''}`} />
+              {syncing ? 'Syncing...' : 'Sync Now'}
+            </button>
+          </div>
+          <div className="divide-y divide-amber-200/60 bg-white rounded-xl border border-amber-200/80 overflow-hidden">
+            {offlineQueue.map((ob: any) => (
+              <div key={ob.bill_number} className="px-3.5 py-2.5 flex items-center justify-between text-xs">
+                <div className="flex items-center gap-2">
+                  <span className="font-bold text-amber-800">{ob.bill_number}</span>
+                  <span className="px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 text-[9.5px] font-extrabold uppercase">
+                    Offline · Pending Sync
+                  </span>
+                </div>
+                <span className="font-bold text-gray-900">
+                  ₹{Number(ob.total || ob.subtotal || 0).toLocaleString('en-IN')} · {ob.payment_method || 'cash'}
+                </span>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
       {/* Bills Table */}
       {loading ? (
         <div className="flex items-center justify-center py-20 text-gray-400">Loading...</div>
@@ -98,9 +164,22 @@ export default function AdminBilling() {
                 </tr>
               </thead>
               <tbody>
-                {bills.map((b: any) => (
+                {bills.map((b: any) => {
+                  const isOfflineBill = String(b.bill_number || '').includes('OFF-')
+                  return (
                   <tr key={b.id} className="border-b border-gray-50 hover:bg-gray-50 transition-colors">
-                    <td className="px-4 py-3 font-bold text-brand-600 text-xs">{b.bill_number}</td>
+                    <td className="px-4 py-3">
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <span className="font-bold text-brand-600 text-xs">{b.bill_number}</span>
+                        <span className={`px-1.5 py-0.5 rounded text-[9.5px] font-extrabold uppercase ${
+                          isOfflineBill
+                            ? 'bg-amber-100 text-amber-800 border border-amber-200'
+                            : 'bg-emerald-50 text-forest-700 border border-emerald-200'
+                        }`}>
+                          {isOfflineBill ? 'Offline · Synced' : 'Online'}
+                        </span>
+                      </div>
+                    </td>
                     <td className="px-4 py-3">{b.customer_name || '—'}</td>
                     <td className="px-4 py-3 text-gray-500">{b.customer_phone || '—'}</td>
                     <td className="px-4 py-3 font-semibold">₹{Number(b.total || 0).toLocaleString('en-IN')}</td>
@@ -126,7 +205,7 @@ export default function AdminBilling() {
                       </div>
                     </td>
                   </tr>
-                ))}
+                )})}
               </tbody>
             </table>
           </div>
