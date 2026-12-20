@@ -1,7 +1,7 @@
 import { usePageMeta } from '../../hooks/usePageMeta'
 import { useState, useEffect } from 'react'
 import { useNavigate, Link } from 'react-router-dom'
-import { User, Package, MapPin, LogOut, Phone, Edit2, Plus, Trash2, MessageCircle, Search as SearchIcon, Truck, X, ChevronRight, Bell, Star, Gift, Copy, Check } from 'lucide-react'
+import { User, Package, MapPin, LogOut, Phone, Edit2, Plus, Trash2, MessageCircle, Search as SearchIcon, Truck, X, ChevronRight, Bell, Star, Gift, Copy, Check, Locate } from 'lucide-react'
 import { useAuth } from '../../context/AuthContext'
 
 // €€ Push Notification Toggle €€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€
@@ -464,9 +464,9 @@ export default function Account() {
             </div>
             <div className="space-y-3">
               <div><label className="text-xs font-medium text-gray-500 mb-1 block">Label</label>
-                <select value={addrForm.label} onChange={e => setAddrForm({ ...addrForm, label: e.target.value })} className="w-full px-3 py-2 border border-gray-200 rounded-xl text-sm">
-                  <option>Home</option><option>Work</option><option>Other</option>
-                </select></div>
+                <div className="grid grid-cols-3 gap-2">{(['Home', 'Work', 'Other'] as const).map(lbl => (<button key={lbl} type="button" onClick={() => setAddrForm({ ...addrForm, label: lbl })} className={`py-2 rounded-xl text-xs font-bold border transition-all ${(addrForm.label || 'Home') === lbl ? 'border-brand-500 bg-rose-50 text-brand-700' : 'border-gray-200 text-gray-600 hover:bg-gray-50'}`}>{lbl === 'Home' ? '🏠 Home' : lbl === 'Work' ? '💼 Work' : '📍 Other'}</button>))}</div>
+
+                </div>
               <div className="grid grid-cols-2 gap-3">
                 <div><label className="text-xs font-medium text-gray-500 mb-1 block">Recipient Name</label>
                   <input value={addrForm.recipient_name || ''} onChange={e => setAddrForm({ ...addrForm, recipient_name: e.target.value })} className="w-full px-3 py-2 border border-gray-200 rounded-xl text-sm" placeholder="Full name" /></div>
@@ -480,7 +480,7 @@ export default function Account() {
               <div className="grid grid-cols-2 gap-3">
                 <div><label className="text-xs font-medium text-gray-500 mb-1 block">City</label>
                   <input value={addrForm.city} onChange={e => setAddrForm({ ...addrForm, city: e.target.value })} className="w-full px-3 py-2 border border-gray-200 rounded-xl text-sm" /></div>
-                <div><label className="text-xs font-medium text-gray-500 mb-1 block">Pincode</label>
+                <div><div className="flex items-center justify-between mb-1"><label className="text-xs font-medium text-gray-500">Pincode</label><button type="button" onClick={async () => { const pin = String(addrForm.pincode || '').trim(); if (!/^\d{6}$/.test(pin)) return; const r = await fetch(`/api/delivery/check-pincode?pincode=${encodeURIComponent(pin)}`).then(x => x.json()).catch(() => null); if (r?.area_label) { setAddrForm((f: any) => ({ ...f, full_address: f.full_address || r.area_label, city: r.city || f.city || 'Chennai', state: r.state || f.state || 'Tamil Nadu', lat: r.lat, lng: r.lng })) } }} className="text-[11px] font-bold text-brand-600 hover:underline inline-flex items-center gap-1"><Locate className="w-3 h-3" /> Lookup Area</button></div>
                   <input value={addrForm.pincode} onChange={e => setAddrForm({ ...addrForm, pincode: e.target.value })} className="w-full px-3 py-2 border border-gray-200 rounded-xl text-sm" /></div>
               </div>
               <div><label className="text-xs font-medium text-gray-500 mb-1 block">State</label>
