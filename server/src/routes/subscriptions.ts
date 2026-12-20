@@ -448,10 +448,16 @@ router.patch('/milk/:id/resume', auth, async (req: Request, res: Response) => {
   } catch (e: any) { res.status(500).json({ error: e.message }) }
 })
 
-// Customer: Cancel a milk subscription
+// Customer: Cancel a milk subscription (deletes pending, cancels active/paused)
 router.patch('/milk/:id/cancel', auth, async (req: Request, res: Response) => {
   try {
     const userId = (req as any).user.id
+    const { rows: deleted } = await dualWrite(
+      `DELETE FROM milk_subscriptions WHERE id=$1 AND customer_id=$2 AND status='pending' RETURNING *`,
+      [req.params.id, userId]
+    )
+    if (deleted.length) return res.json({ ok: true, subscription: deleted[0] })
+
     const { rows } = await dualWrite(
       `UPDATE milk_subscriptions SET status='cancelled', updated_at=NOW()
        WHERE id=$1 AND customer_id=$2 AND status IN ('active','paused') RETURNING *`,
