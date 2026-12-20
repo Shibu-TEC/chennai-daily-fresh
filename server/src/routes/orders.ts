@@ -340,8 +340,8 @@ router.post('/', auth, async (req: Request, res: Response) => {
         if (item.milk_plan_id) {
           const cfg = item.milk_config || {}
           await dualWrite(
-            `INSERT INTO milk_subscriptions (customer_id, plan_id, quantity_ml, frequency, custom_days, delivery_address, delivery_time, monthly_amount, status, payment_method, payment_status, start_date)
-             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 'pending', $9, 'pending', CURRENT_DATE)`,
+            `INSERT INTO milk_subscriptions (customer_id, plan_id, quantity_ml, frequency, custom_days, delivery_address, delivery_time, monthly_amount, status, payment_status, start_date)
+             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 'pending', 'pending', CURRENT_DATE)`,
             [
               (req as any).user.id,
               item.milk_plan_id,
@@ -351,7 +351,6 @@ router.post('/', auth, async (req: Request, res: Response) => {
               cfg.delivery_address || shipping_address || '',
               cfg.delivery_time || 'morning',
               item.price * item.qty,
-              payment_method || 'cod',
             ]
           ).catch((e: any) => console.error('[InsertMilkSub]', e.message))
         }
