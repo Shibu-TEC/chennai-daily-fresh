@@ -168,11 +168,14 @@ export default function AdminOrders() {
   }
 
   const updateStatus = async (id: any, status: any) => {
+    if (status === 'delivered' && selected?.payment_status !== 'success') {
+      if (!confirm('Mark this order as Delivered?\n\nPayment status will automatically change to Paid, and any linked subscription or package will be activated.')) return
+    }
     setUpdatingStatus(true)
     const updated = await req('PATCH', `/orders/${id}`, { status })
     if (updated.id) {
-      setSelected((s: any) => ({ ...s, status: updated.status }))
-      setOrders(prev => prev.map(o => o.id === id ? { ...o, status: updated.status } : o))
+      setSelected((s: any) => ({ ...s, status: updated.status, payment_status: updated.payment_status || s.payment_status }))
+      setOrders(prev => prev.map(o => o.id === id ? { ...o, status: updated.status, payment_status: updated.payment_status || o.payment_status } : o))
     }
     setUpdatingStatus(false)
   }
@@ -334,6 +337,14 @@ export default function AdminOrders() {
                   <div className="p-3 bg-blue-50 border border-blue-100 rounded-xl">
                     <p className="text-[10px] text-blue-500 uppercase font-semibold mb-1">Delivery Address</p>
                     <p className="text-sm text-blue-900">{selected.shipping_address}</p>
+                    {(() => {
+                      const m = (selected.notes || '').match(/q=(-?\d+(?:\.\d+)?),(-?\d+(?:\.\d+)?)/)
+                      return m ? (
+                        <a href={`https://maps.google.com/?q=${m[1]},${m[2]}`} target="_blank" rel="noopener noreferrer" className="mt-2 inline-block text-xs font-semibold text-blue-700 underline">
+                          GPS: {m[1]}, {m[2]} — Open in Google Maps
+                        </a>
+                      ) : null
+                    })()}
                   </div>
                 )}
 

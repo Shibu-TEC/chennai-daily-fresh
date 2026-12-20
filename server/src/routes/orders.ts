@@ -154,6 +154,7 @@ router.patch('/:id', auth, async (req: Request, res: Response) => {
     const updates = ['updated_at=NOW()']
     const vals: any[] = []
     if (status) { vals.push(status); updates.push(`status=$${vals.length}`) }
+    if (status === 'delivered') { updates.push("payment_status='success'") }
     if (tracking_link !== undefined) { vals.push(tracking_link); updates.push(`tracking_link=$${vals.length}`) }
     if (tracking_number !== undefined) { vals.push(tracking_number); updates.push(`tracking_number=$${vals.length}`) }
     vals.push(req.params.id)
