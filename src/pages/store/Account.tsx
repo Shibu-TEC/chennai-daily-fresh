@@ -163,7 +163,7 @@ export default function Account() {
     { id: 'profile', label: 'Profile', icon: User },
     { id: 'addresses', label: 'Addresses', icon: MapPin },
     { id: 'orders', label: 'Orders', icon: Package },
-    { id: 'rewards', label: 'Rewards', icon: Star },
+    ...(loyalty?.rewards_enabled === false ? [] : [{ id: 'rewards', label: 'Rewards', icon: Star }]),
     { id: 'sourcing', label: 'Bulk Orders', icon: SearchIcon },
   ]
 
@@ -350,7 +350,7 @@ export default function Account() {
               </div>
               <div>
                 <p className="text-sm font-bold text-gray-900">Loyalty Points</p>
-                <p className="text-xs text-gray-500">Earn 1 point per ₹100 spent</p>
+                <p className="text-xs text-gray-500">Earn 1 point per ₹100 on delivered orders</p>
               </div>
             </div>
             <div className="flex items-baseline gap-2">
@@ -410,7 +410,7 @@ export default function Account() {
             <p className="text-xs font-bold text-gray-700 mb-3 uppercase tracking-wide">How Rewards Work</p>
             <div className="space-y-2.5">
               {[
-                { icon: '', text: 'Earn 1 point for every ₹100 you spend' },
+                { icon: '', text: 'Earn 1 point for every ₹100 on delivered orders' },
                 { icon: '', text: 'Earn 100 points when a friend uses your referral code' },
                 { icon: '', text: 'Your friend gets 50 bonus points too' },
                 { icon: '', text: '100 points = ₹10 discount at checkout' },

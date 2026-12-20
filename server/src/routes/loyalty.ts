@@ -9,16 +9,25 @@ const POINTS_PER_100 = 1
 // Points value: 100 points = ₹10
 const POINTS_VALUE = 0.10
 
+export async function isRewardsEnabled(): Promise<boolean> {
+  try {
+    const { rows } = await query('SELECT rewards_enabled FROM site_settings LIMIT 1')
+    return rows[0]?.rewards_enabled !== false
+  } catch {
+    return true
+  }
+}
+
 // GET /api/loyalty/balance — get my points balance
 router.get('/balance', auth, async (req: Request, res: Response) => {
   try {
     const userId = (req as any).user.id
-    const { rows } = await query(
-      'SELECT COALESCE(SUM(points),0) AS balance FROM loyalty_points WHERE user_id=$1',
-      [userId]
-    )
-    const balance = parseInt(rows[0]?.balance || '0')
-    res.json({ balance, value: (balance * POINTS_VALUE).toFixed(2), points_per_100: POINTS_PER_100 })
+    const [balRes, enabled] = await Promise.all([
+      query('SELECT COALESCE(SUM(points),0) AS balance FROM loyalty_points WHERE user_id=$1', [userId]),
+      isRewardsEnabled(),
+    ])
+    const balance = parseInt(balRes.rows[0]?.balance || '0')
+    res.json({ balance, value: (balance * POINTS_VALUE).toFixed(2), points_per_100: POINTS_PER_100, rewards_enabled: enabled })
   } catch (e: any) { res.status(500).json({ error: e.message }) }
 })
 
@@ -36,6 +45,7 @@ router.get('/history', auth, async (req: Request, res: Response) => {
 // POST /api/loyalty/redeem — redeem points at checkout
 router.post('/redeem', auth, async (req: Request, res: Response) => {
   try {
+    if (!(await isRewardsEnabled())) return res.status(400).json({ error: 'Rewards program is currently disabled' })
     const { points_to_use } = req.body
     const userId = (req as any).user.id
     if (!points_to_use || points_to_use < 10) return res.status(400).json({ error: 'Minimum 10 points to redeem' })
@@ -52,9 +62,15 @@ router.post('/redeem', auth, async (req: Request, res: Response) => {
   } catch (e: any) { res.status(500).json({ error: e.message }) }
 })
 
-// Internal: award points for an order (called from orders.ts after order creation)
+// Internal: award points for a delivered order (idempotent, gated by rewards_enabled)
 export async function awardOrderPoints(userId: number, orderTotal: number, orderNumber: string): Promise<void> {
   try {
+    if (!userId || !(await isRewardsEnabled())) return
+    const existing = await query(
+      "SELECT id FROM loyalty_points WHERE user_id=$1 AND reason='order' AND reference=$2 LIMIT 1",
+      [userId, orderNumber]
+    )
+    if (existing.rows.length > 0) return
     const points = Math.floor(orderTotal / 100) * POINTS_PER_100
     if (points <= 0) return
     await dualWrite(
@@ -62,10 +78,10 @@ export async function awardOrderPoints(userId: number, orderTotal: number, order
       [userId, points, 'order', orderNumber]
     )
     await dualWrite(
-      'UPDATE users SET loyalty_points_balance = loyalty_points_balance + $1 WHERE id=$2',
+      'UPDATE users SET loyalty_points_balance = COALESCE(loyalty_points_balance, 0) + $1 WHERE id=$2',
       [points, userId]
     )
-    console.log(`[Loyalty] Awarded ${points} points to user ${userId} for order ${orderNumber}`)
+    console.log(`[Loyalty] Awarded ${points} points to user ${userId} for delivered order ${orderNumber}`)
   } catch (e: any) { console.warn('[Loyalty] Award failed:', e.message) }
 }
 

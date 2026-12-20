@@ -3,6 +3,7 @@ import { query, dualWrite } from '../db'
 import { auth } from '../middleware/auth'
 import { onOrderConfirmed, onOutForDelivery } from './whatsapp'
 import { sendPushToUser } from './push'
+import { awardOrderPoints } from './loyalty'
 import multer from 'multer'
 import path from 'path'
 import fs from 'fs'
@@ -161,6 +162,9 @@ router.patch('/:id', auth, async (req: Request, res: Response) => {
     if (order && status) {
       if (status === 'confirmed') onOrderConfirmed(order).catch(console.error)
       if (status === 'shipped' || status === 'out_for_delivery') onOutForDelivery(order).catch(console.error)
+      if (status === 'delivered' && order.user_id) {
+        await awardOrderPoints(order.user_id, parseFloat(order.total_amount), order.order_number)
+      }
 
       // Push notification on status change
       if (order.user_id) {
@@ -287,11 +291,7 @@ router.post('/', auth, async (req: Request, res: Response) => {
       ).catch(() => {})
     }
 
-    // ── Award loyalty points ───────────────────────────────────────────────────
-    try {
-      const { awardOrderPoints } = require('./loyalty')
-      await awardOrderPoints((req as any).user.id, parseFloat(finalTotal), order.order_number)
-    } catch {}
+    // Loyalty points are awarded when order status becomes 'delivered'
 
     // ── Set auto-cancel for UPI orders not paid within 2 hours ────────────────
     if ((payment_method || 'cod') === 'upi') {

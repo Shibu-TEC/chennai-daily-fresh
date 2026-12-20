@@ -14,9 +14,9 @@ const upload = multer({ dest: uploadsDir })
 // Public — site info (name, phone, etc.) for store frontend
 router.get('/site-public', async (req: Request, res: Response) => {
   try {
-    const { rows } = await query('SELECT site_name, tagline, phone, whatsapp, email, delivery_charge, free_delivery_above FROM site_settings LIMIT 1')
-    res.json(rows[0] || { site_name: 'The Village Fresh Meat', delivery_charge: 40, free_delivery_above: 500 })
-  } catch { res.json({ site_name: 'The Village Fresh Meat', delivery_charge: 40, free_delivery_above: 500 }) }
+    const { rows } = await query('SELECT site_name, tagline, phone, whatsapp, email, delivery_charge, free_delivery_above, COALESCE(rewards_enabled, true) AS rewards_enabled FROM site_settings LIMIT 1')
+    res.json(rows[0] || { site_name: 'Chennai Daily Fresh', delivery_charge: 40, free_delivery_above: 500, rewards_enabled: true })
+  } catch { res.json({ site_name: 'Chennai Daily Fresh', delivery_charge: 40, free_delivery_above: 500, rewards_enabled: true }) }
 })
 
 // Admin — full site settings
@@ -44,25 +44,27 @@ router.post('/site', auth, upload.single('logo'), async (req: Request, res: Resp
         `UPDATE site_settings SET site_name=$1, tagline=$2, phone=$3, email=$4, address=$5,
          whatsapp=$6, facebook_url=$7, instagram_url=$8, delivery_charge=$9,
          free_delivery_above=$10, gst_percentage=$11, maintenance_mode=$12,
-         whatsapp_checkout_enabled=$13 WHERE id=$14`,
+         whatsapp_checkout_enabled=$13, rewards_enabled=$14 WHERE id=$15`,
         [d.site_name, d.tagline, d.phone, d.email, d.address, d.whatsapp,
          d.facebook_url, d.instagram_url, d.delivery_charge || 0,
          d.free_delivery_above || 0, d.gst_percentage || 0,
          d.maintenance_mode === 'true' || d.maintenance_mode === true,
          d.whatsapp_checkout_enabled !== 'false' && d.whatsapp_checkout_enabled !== false,
+         d.rewards_enabled !== 'false' && d.rewards_enabled !== false,
          existing.rows[0].id]
       )
     } else {
       await dualWrite(
         `INSERT INTO site_settings (site_name, tagline, phone, email, address, whatsapp,
          facebook_url, instagram_url, delivery_charge, free_delivery_above, gst_percentage,
-         maintenance_mode, whatsapp_checkout_enabled)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)`,
+         maintenance_mode, whatsapp_checkout_enabled, rewards_enabled)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)`,
         [d.site_name, d.tagline, d.phone, d.email, d.address, d.whatsapp,
          d.facebook_url, d.instagram_url, d.delivery_charge || 0,
          d.free_delivery_above || 0, d.gst_percentage || 0,
          d.maintenance_mode === 'true' || d.maintenance_mode === true,
-         d.whatsapp_checkout_enabled !== 'false' && d.whatsapp_checkout_enabled !== false]
+         d.whatsapp_checkout_enabled !== 'false' && d.whatsapp_checkout_enabled !== false,
+         d.rewards_enabled !== 'false' && d.rewards_enabled !== false]
       )
     }
     res.json({ ok: true })

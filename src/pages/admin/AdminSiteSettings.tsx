@@ -7,7 +7,7 @@ const req = (m: string, p: string, b?: any, fd?: any) => fetch('/api' + p, {
   body: fd ? fd : b ? JSON.stringify(b) : undefined
 }).then(r => r.json())
 
-const EMPTY = { site_name: 'Chennai Daily Fresh', tagline: '', phone: '', email: '', address: '', whatsapp: '', facebook_url: '', instagram_url: '', delivery_charge: 0, free_delivery_above: 0, gst_percentage: 0, maintenance_mode: false }
+const EMPTY = { site_name: 'Chennai Daily Fresh', tagline: '', phone: '', email: '', address: '', whatsapp: '', facebook_url: '', instagram_url: '', delivery_charge: 0, free_delivery_above: 0, gst_percentage: 0, maintenance_mode: false, rewards_enabled: true }
 
 export default function AdminSiteSettings() {
   const [form, setForm] = useState(EMPTY)
@@ -76,6 +76,13 @@ export default function AdminSiteSettings() {
             <div className="form-group"><label>Facebook URL</label><input value={form.facebook_url} onChange={e => f('facebook_url', e.target.value)} /></div>
             <div className="form-group"><label>Instagram URL</label><input value={form.instagram_url} onChange={e => f('instagram_url', e.target.value)} /></div>
             <div style={{ marginTop: 16 }}>
+              <label style={{ display: 'flex', alignItems: 'center', gap: 8, cursor: 'pointer' }}>
+                <input type="checkbox" checked={form.rewards_enabled !== false} onChange={e => f('rewards_enabled', e.target.checked)} />
+                <span style={{ fontWeight: 600 }}>Enable Rewards &amp; Loyalty Points</span>
+              </label>
+              <p style={{ fontSize: '0.78rem', color: '#888', marginTop: 4 }}>When enabled, customers earn 1 point per ₹100 on delivered orders and can redeem points &amp; referrals.</p>
+            </div>
+            <div style={{ marginTop: 14 }}>
               <label style={{ display: 'flex', alignItems: 'center', gap: 8, cursor: 'pointer' }}>
                 <input type="checkbox" checked={form.maintenance_mode} onChange={e => f('maintenance_mode', e.target.checked)} />
                 <span style={{ fontWeight: 600 }}>Maintenance Mode</span>
