@@ -675,9 +675,12 @@ export default function Home() {
           </div>
 
           <div className="flex gap-3 overflow-x-auto no-scrollbar pb-2 snap-x snap-mandatory">
-            {displayProducts.slice(0, 10).map((p) => (
-              <ProductCard key={`deals-${p.id}`} p={p} compact />
-            ))}
+            {(() => {
+              const feat = displayProducts.filter((p) => p.featured ?? p.is_featured)
+              return (feat.length > 0 ? feat : displayProducts.slice(0, 10)).map((p) => (
+                <ProductCard key={`deals-${p.id}`} p={p} compact />
+              ))
+            })()}
           </div>
         </section>
 

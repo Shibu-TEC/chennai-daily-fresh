@@ -148,7 +148,20 @@ export default function AdminProducts() {
                     <td style={{ fontSize: '0.82rem' }}>{p.category_name || '—'}</td>
                     <td style={{ fontSize: '0.88rem', fontWeight: 600, color: '#2e7d32' }}>₹{p.base_price_value} / {p.base_price_unit}</td>
                     <td><span className={`badge ${p.stock_kg > 5 ? 'badge-green' : p.stock_kg > 0 ? 'badge-yellow' : 'badge-red'}`}>{p.stock_kg} kg</span></td>
-                    <td>{p.featured ? '⭐' : '—'}</td>
+                    <td>
+                      <button
+                        type="button"
+                        title={p.featured ? 'Remove from Featured' : 'Mark as Featured'}
+                        onClick={async () => {
+                          const next = !p.featured
+                          await req('PATCH', `/products/${p.id}/featured`, { featured: next })
+                          setProducts(prev => prev.map(x => x.id === p.id ? { ...x, featured: next } : x))
+                        }}
+                        className={`px-2 py-1 rounded-lg text-xs font-bold transition-colors ${p.featured ? 'bg-amber-50 text-amber-700 border border-amber-200 hover:bg-amber-100' : 'bg-gray-100 text-gray-500 hover:bg-gray-200'}`}
+                      >
+                        {p.featured ? '⭐ Featured' : '☆ Add'}
+                      </button>
+                    </td>
                     <td><span className={`badge ${p.is_active ? 'badge-green' : 'badge-gray'}`}>{p.is_active ? 'Active' : 'Inactive'}</span></td>
                     <td>
                       <div style={{ display: 'flex', gap: 6 }}>
