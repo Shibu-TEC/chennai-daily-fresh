@@ -569,11 +569,11 @@ export default function AdminPOS() {
         setTimeout(() => searchInputRef.current?.focus(), 40)
       }
     }
-    window.addEventListener('keydown', handler)
+    window.addEventListener('keydown', handler, true)
     window.addEventListener('keyup', onAltUp)
     window.addEventListener('blur', onBlur)
     return () => {
-      window.removeEventListener('keydown', handler)
+      window.removeEventListener('keydown', handler, true)
       window.removeEventListener('keyup', onAltUp)
       window.removeEventListener('blur', onBlur)
     }
@@ -1215,6 +1215,7 @@ export default function AdminPOS() {
                 <Search className="w-4 h-4 text-gray-400 flex-shrink-0" />
                 <input
                   ref={searchInputRef}
+                  disabled={checkoutOpen || Boolean(completedBill)}
                   value={search}
                   onChange={e => {
                     const val = e.target.value
