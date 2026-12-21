@@ -3,7 +3,7 @@ import { query } from '../db'
 
 // Canonical public domain for this site (used in sitemap URLs).
 // Override with PUBLIC_SITE_URL in .env if the live domain differs.
-const SITE_URL = (process.env.PUBLIC_SITE_URL || 'https://chennaidailyfresh.in').replace(/\/$/, '')
+const SITE_URL = (process.env.PUBLIC_SITE_URL || 'https://chennaifresh.in').replace(/\/$/, '')
 
 const router = Router()
 

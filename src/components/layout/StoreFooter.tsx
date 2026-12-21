@@ -45,8 +45,8 @@ export default function StoreFooter() {
                 <a href="tel:+919000000000" className="inline-flex items-center gap-1.5 font-medium text-gray-800 hover:text-zepto-700 transition-colors">
                   <Phone className="w-3.5 h-3.5 text-zepto-700" /> Call Support
                 </a>
-                <a href="mailto:support@chennaidailyfresh.in" className="inline-flex items-center gap-1.5 font-medium text-gray-800 hover:text-zepto-700 transition-colors">
-                  <Mail className="w-3.5 h-3.5 text-zepto-700" /> support@chennaidailyfresh.in
+                <a href="mailto:support@chennaifresh.in" className="inline-flex items-center gap-1.5 font-medium text-gray-800 hover:text-zepto-700 transition-colors">
+                  <Mail className="w-3.5 h-3.5 text-zepto-700" /> support@chennaifresh.in
                 </a>
               </div>
             </div>
