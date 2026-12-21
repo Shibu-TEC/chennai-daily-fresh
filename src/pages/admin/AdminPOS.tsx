@@ -1736,6 +1736,23 @@ export default function AdminPOS() {
                   </div>
                 )}
               </div>
+              {payMethod === 'cash' && (
+                <div>
+                  <p className="text-[10px] font-bold text-gray-400 uppercase mb-1.5">Quick Cash Notes</p>
+                  <div className="flex flex-wrap gap-1.5">
+                    <button type="button" onClick={() => setCashGiven(finalTotal.toFixed(2))}
+                      className={`px-2.5 py-1.5 rounded-lg text-xs font-bold border transition-all ${cashGiven === finalTotal.toFixed(2) ? 'bg-brand-500 text-white border-brand-500' : 'bg-gray-50 text-gray-700 border-gray-200 hover:bg-gray-100'}`}>
+                      Exact (₹{finalTotal.toFixed(0)})
+                    </button>
+                    {[100, 200, 500, 1000, 2000].map(note => (
+                      <button key={note} type="button" onClick={() => setCashGiven(String(note))}
+                        className={`px-2.5 py-1.5 rounded-lg text-xs font-bold border transition-all ${Number(cashGiven) === note ? 'bg-brand-500 text-white border-brand-500' : 'bg-gray-50 text-gray-700 border-gray-200 hover:bg-gray-100'}`}>
+                        ₹{note}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
               <div className="bg-rose-50 border-2 border-rose-200 rounded-2xl p-4 space-y-2">
                 <div className="flex justify-between text-sm text-gray-600"><span>Subtotal</span><span>₹{subtotal.toFixed(2)}</span></div>
                 {discountAmt > 0 && <div className="flex justify-between text-sm text-red-600 font-semibold"><span>Discount</span><span>-₹{discountAmt.toFixed(2)}</span></div>}
