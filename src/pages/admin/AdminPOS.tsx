@@ -502,15 +502,14 @@ export default function AdminPOS() {
 
       // Checkout modal zero-mouse shortcuts
       if (checkoutOpen) {
-        const inCheckoutInput = document.activeElement === discountInputRef.current || document.activeElement === cashInputRef.current
         const is1 = e.key === '1' || e.code === 'Digit1' || e.code === 'Numpad1'
         const is2 = e.key === '2' || e.code === 'Digit2' || e.code === 'Numpad2'
         const is3 = e.key === '3' || e.code === 'Digit3' || e.code === 'Numpad3'
-        if ((e.altKey && is1) || (!inCheckoutInput && is1)) { e.preventDefault(); setPayMethod('cash'); return }
-        if ((e.altKey && is2) || (!inCheckoutInput && is2)) { e.preventDefault(); setPayMethod('upi'); return }
-        if ((e.altKey && is3) || (!inCheckoutInput && is3)) { e.preventDefault(); setPayMethod('card'); return }
-        if (e.altKey && e.key.toLowerCase() === 'd') { e.preventDefault(); discountInputRef.current?.focus(); discountInputRef.current?.select(); return }
-        if (e.altKey && e.key.toLowerCase() === 'g') { e.preventDefault(); setPayMethod('cash'); setTimeout(() => { cashInputRef.current?.focus(); cashInputRef.current?.select() }, 30); return }
+        if ((e.altKey && is1) || (!inInput && is1)) { e.preventDefault(); setPayMethod('cash'); return }
+        if ((e.altKey && is2) || (!inInput && is2)) { e.preventDefault(); setPayMethod('upi'); return }
+        if ((e.altKey && is3) || (!inInput && is3)) { e.preventDefault(); setPayMethod('card'); return }
+        if ((e.altKey || !inInput) && e.key.toLowerCase() === 'd') { e.preventDefault(); discountInputRef.current?.focus(); discountInputRef.current?.select(); return }
+        if ((e.altKey || !inInput) && e.key.toLowerCase() === 'g') { e.preventDefault(); setPayMethod('cash'); setTimeout(() => { cashInputRef.current?.focus(); cashInputRef.current?.select() }, 30); return }
         if ((e.key === 'Enter' || (e.ctrlKey && e.key === 'Enter')) && !processing && cart.items.length > 0) {
           e.preventDefault(); doCheckout(); return
         }
@@ -1724,13 +1723,13 @@ export default function AdminPOS() {
               </div>
               <div className="flex gap-3">
                 <div className="flex-1">
-                  <p className="text-xs font-bold text-gray-500 uppercase mb-1">Discount (₹) <span className="text-[10px] font-normal text-gray-400">Alt+D</span></p>
+                  <p className="text-xs font-bold text-gray-500 uppercase mb-1">Discount (₹) <span className="text-[10px] font-normal text-gray-400">D</span></p>
                   <input ref={discountInputRef} type="number" value={discount} onChange={e => setDiscount(e.target.value)} placeholder="0"
                     className="w-full px-3 py-2.5 border-2 border-gray-200 rounded-xl text-sm focus:border-brand-500 outline-none" />
                 </div>
                 {payMethod === 'cash' && (
                   <div className="flex-1">
-                    <p className="text-xs font-bold text-gray-500 uppercase mb-1">Cash Given (₹) <span className="text-[10px] font-normal text-gray-400">Alt+G</span></p>
+                    <p className="text-xs font-bold text-gray-500 uppercase mb-1">Cash Given (₹) <span className="text-[10px] font-normal text-gray-400">G</span></p>
                     <input ref={cashInputRef} type="number" value={cashGiven} onChange={e => setCashGiven(e.target.value)} placeholder={finalTotal.toFixed(2)}
                       className="w-full px-3 py-2.5 border-2 border-gray-200 rounded-xl text-sm focus:border-brand-500 outline-none" />
                   </div>
