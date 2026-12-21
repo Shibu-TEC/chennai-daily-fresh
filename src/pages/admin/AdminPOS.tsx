@@ -96,6 +96,7 @@ function printBill(bill: any, items: any[], customer: string, phone: string, pay
 // ── Weight Quick-Input Modal ──────────────────────────────────────────────────
 function WeightModal({ product, onAdd, onClose }: { product: any; onAdd: (qty: number) => void; onClose: () => void }) {
   const [input, setInput] = useState('')
+  const [presetIdx, setPresetIdx] = useState(-1)
   const inputRef = useRef<any>(null)
   useEffect(() => { setTimeout(() => inputRef.current?.focus(), 100) }, [])
 
@@ -104,6 +105,24 @@ function WeightModal({ product, onAdd, onClose }: { product: any; onAdd: (qty: n
     : product.unit === 'l'
     ? ['100g','200g','250g','500g','1l']
     : ['1','2','3','4','5','6','10','12']
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (input.trim()) return
+      if (e.key === 'ArrowRight' || e.key === 'ArrowDown') {
+        e.preventDefault()
+        setPresetIdx(i => (i < 0 ? 0 : (i + (e.key === 'ArrowDown' ? 4 : 1)) % presets.length))
+      } else if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') {
+        e.preventDefault()
+        setPresetIdx(i => (i < 0 ? presets.length - 1 : (i - (e.key === 'ArrowUp' ? 4 : 1) + presets.length) % presets.length))
+      } else if (e.key === 'Enter' && presetIdx >= 0) {
+        e.preventDefault()
+        onAdd(parseQty(presets[presetIdx], product.unit))
+      }
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [input, presetIdx, presets, product.unit, onAdd])
 
   const price = parseFloat(product.unit_price || 0)
   const inputQty = input ? parseQty(input, product.unit) : 0
@@ -122,17 +141,19 @@ function WeightModal({ product, onAdd, onClose }: { product: any; onAdd: (qty: n
           <div>
             <p className="text-xs font-bold text-gray-400 uppercase mb-2">Quick Select</p>
             <div className="grid grid-cols-4 gap-2">
-              {presets.map(p => {
+              {presets.map((p, idx) => {
                 const qty = parseQty(p, product.unit)
+                const active = presetIdx === idx
                 return (
                   <button key={p} onClick={() => onAdd(qty)}
-                    className="flex flex-col items-center py-3 bg-rose-50 hover:bg-rose-100 active:bg-rose-200 border-2 border-rose-200 hover:border-brand-400 rounded-2xl transition-all active:scale-95">
-                    <span className="text-sm font-extrabold text-brand-600">{p}</span>
-                    <span className="text-[10px] text-gray-500 mt-0.5">₹{(price * qty).toFixed(0)}</span>
+                    className={`flex flex-col items-center py-3 border-2 rounded-2xl transition-all active:scale-95 ${active ? 'bg-brand-500 border-brand-600 text-white ring-2 ring-brand-300' : 'bg-rose-50 hover:bg-rose-100 active:bg-rose-200 border-rose-200 hover:border-brand-400'}`}>
+                    <span className={`text-sm font-extrabold ${active ? 'text-white' : 'text-brand-600'}`}>{p}</span>
+                    <span className={`text-[10px] mt-0.5 ${active ? 'text-rose-100' : 'text-gray-500'}`}>₹{(price * qty).toFixed(0)}</span>
                   </button>
                 )
               })}
             </div>
+            <p className="text-[10px] text-gray-400 mt-1.5">Tip: Use ← ↑ ↓ → + Enter to pick preset, or type weight below</p>
           </div>
           <div>
             <p className="text-xs font-bold text-gray-400 uppercase mb-2">Custom Amount</p>
@@ -227,7 +248,11 @@ export default function AdminPOS() {
   const [lastDiscount, setLastDiscount] = useState(0)
   const [lastPayMethod, setLastPayMethod] = useState('cash')
   const [showCodesModal, setShowCodesModal] = useState(false)
+  const [sugIdx, setSugIdx] = useState(0)
+  const [altHeld, setAltHeld] = useState(false)
   const searchInputRef = useRef<HTMLInputElement | null>(null)
+  const discountInputRef = useRef<HTMLInputElement | null>(null)
+  const cashInputRef = useRef<HTMLInputElement | null>(null)
   const barcodeRef = useRef<any>(null)
   const barcodeInput = useRef('')
   const barcodeTimer = useRef<any>(null)
@@ -453,15 +478,64 @@ export default function AdminPOS() {
 
   useEffect(() => {
     if (step !== 'billing') return
+    const onAltUp = (e: KeyboardEvent) => { if (e.key === 'Alt') setAltHeld(false) }
+    const onBlur = () => setAltHeld(false)
     const handler = (e: KeyboardEvent) => {
+      if (e.key === 'Alt') { setAltHeld(true); return }
+      const tag = (e.target as HTMLElement)?.tagName
+      const inInput = tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT'
+
+      // Checkout modal zero-mouse shortcuts
+      if (checkoutOpen) {
+        if ((e.altKey && e.key === '1') || (!inInput && e.key === '1')) { e.preventDefault(); setPayMethod('cash'); return }
+        if ((e.altKey && e.key === '2') || (!inInput && e.key === '2')) { e.preventDefault(); setPayMethod('upi'); return }
+        if ((e.altKey && e.key === '3') || (!inInput && e.key === '3')) { e.preventDefault(); setPayMethod('card'); return }
+        if (e.altKey && e.key.toLowerCase() === 'd') { e.preventDefault(); discountInputRef.current?.focus(); discountInputRef.current?.select(); return }
+        if (e.altKey && e.key.toLowerCase() === 'g') { e.preventDefault(); setPayMethod('cash'); setTimeout(() => { cashInputRef.current?.focus(); cashInputRef.current?.select() }, 30); return }
+        if ((e.key === 'Enter' || (e.ctrlKey && e.key === 'Enter')) && !processing && cart.items.length > 0) {
+          e.preventDefault(); doCheckout(); return
+        }
+        if (e.key === 'Escape') { e.preventDefault(); setCheckoutOpen(false); setTimeout(() => searchInputRef.current?.focus(), 40); return }
+        return
+      }
+
+      // Receipt modal zero-mouse shortcuts
+      if (completedBill && !checkoutOpen) {
+        if (e.key === 'Enter' || (!inInput && e.key.toLowerCase() === 'p')) {
+          e.preventDefault()
+          printBill(completedBill.bill, completedBill.items, completedBill.bill?.customer_name || '', completedBill.bill?.customer_phone || '', lastPayMethod, lastDiscount)
+          setCompletedBill(null)
+          setTimeout(() => searchInputRef.current?.focus(), 60)
+          return
+        }
+        if (e.key === 'Escape' || (!inInput && e.key.toLowerCase() === 'n')) {
+          e.preventDefault()
+          setCompletedBill(null)
+          setTimeout(() => searchInputRef.current?.focus(), 60)
+          return
+        }
+      }
+
+      // Global function keys & Alt+Letter shortcuts
       if (e.key === 'F1') { e.preventDefault(); setShowCodesModal(v => !v) }
-      if (e.key === 'F2') { e.preventDefault(); searchInputRef.current?.focus(); searchInputRef.current?.select() }
-      if (e.key === 'F3') { e.preventDefault(); setShowCustomerModal(v => !v) }
-      if (e.key === 'F4' || (e.ctrlKey && e.key === 'Enter')) { e.preventDefault(); if (cart.items.length > 0) setCheckoutOpen(true) }
-      if (e.key === 'F6') { e.preventDefault(); parkBill() }
-      if (e.key === 'F7') { e.preventDefault(); loadParked(); setShowParked(true) }
-      if (e.key === 'F8') { e.preventDefault(); loadDaySummary() }
-      if (e.key === 'F9') { e.preventDefault(); loadHistory() }
+      if (e.key === 'F2' || (e.altKey && e.key.toLowerCase() === 's')) { e.preventDefault(); searchInputRef.current?.focus(); searchInputRef.current?.select() }
+      if (e.key === 'F3' || (e.altKey && e.key.toLowerCase() === 'c')) { e.preventDefault(); setShowCustomerModal(v => !v) }
+      if (e.key === 'F4' || (e.ctrlKey && e.key === 'Enter') || (e.altKey && e.key.toLowerCase() === 'p')) { e.preventDefault(); if (cart.items.length > 0) setCheckoutOpen(true) }
+      if (e.key === 'F6' || (e.altKey && e.key.toLowerCase() === 'h')) { e.preventDefault(); parkBill() }
+      if (e.key === 'F7' || (e.altKey && e.key.toLowerCase() === 'r')) { e.preventDefault(); loadParked(); setShowParked(true) }
+      if (e.key === 'F8' || (e.altKey && e.key.toLowerCase() === 'm')) { e.preventDefault(); loadDaySummary() }
+      if (e.key === 'F9' || (e.altKey && e.key.toLowerCase() === 'b')) { e.preventDefault(); loadHistory() }
+      if (e.altKey && e.key.toLowerCase() === 'x') { e.preventDefault(); clearCartItems() }
+
+      // Cart last-item quick qty adjust when not typing in an input or modal
+      if (!inInput && !weightProduct && !showCustomerModal && !showHistoryModal && !showParked && !showDaySummary && !showReturnModal && !showCodesModal && cart.items.length > 0) {
+        const last = cart.items[cart.items.length - 1]
+        const stepQty = last.unit === 'kg' ? 0.25 : 1
+        if (e.key === '+' || e.key === '=') { e.preventDefault(); updateCartQty(last.product_id, Number((Number(last.quantity) + stepQty).toFixed(3))) }
+        if (e.key === '-') { e.preventDefault(); updateCartQty(last.product_id, Number((Number(last.quantity) - stepQty).toFixed(3))) }
+        if (e.key === 'Delete') { e.preventDefault(); removeFromCart(last.product_id) }
+      }
+
       if (e.key === 'Escape') {
         e.preventDefault()
         setCheckoutOpen(false)
@@ -479,8 +553,14 @@ export default function AdminPOS() {
       }
     }
     window.addEventListener('keydown', handler)
-    return () => window.removeEventListener('keydown', handler)
-  }, [step, cart])
+    window.addEventListener('keyup', onAltUp)
+    window.addEventListener('blur', onBlur)
+    return () => {
+      window.removeEventListener('keydown', handler)
+      window.removeEventListener('keyup', onAltUp)
+      window.removeEventListener('blur', onBlur)
+    }
+  }, [step, cart, checkoutOpen, completedBill, processing, weightProduct, showCustomerModal, showHistoryModal, showParked, showDaySummary, showReturnModal, showCodesModal, lastPayMethod, lastDiscount])
 
   // Audits category keys and product POS codes on the server and shows the result
   const checkCodes = async () => {
@@ -1110,6 +1190,7 @@ export default function AdminPOS() {
                   onChange={e => {
                     const val = e.target.value
                     setSearch(val)
+                    setSugIdx(0)
                     const trimmed = val.trim()
                     if (/^\d{4}$/.test(trimmed)) {
                       const exact = allProducts.find((p: any) => (p.pos_number || '').trim() === trimmed)
@@ -1120,15 +1201,29 @@ export default function AdminPOS() {
                     }
                   }}
                   onKeyDown={e => {
+                    const visible = products.slice(0, 8)
+                    if (e.key === 'ArrowDown' && visible.length > 0) {
+                      e.preventDefault()
+                      setSugIdx(i => (i + 1) % visible.length)
+                      return
+                    }
+                    if (e.key === 'ArrowUp' && visible.length > 0) {
+                      e.preventDefault()
+                      setSugIdx(i => (i - 1 + visible.length) % visible.length)
+                      return
+                    }
                     if (e.key === 'Enter' && search.trim()) {
                       e.preventDefault()
                       const q = search.trim().toLowerCase()
                       const exact =
                         allProducts.find((p: any) => (p.pos_number || '').toLowerCase() === q || String(p.id) === q) ||
-                        (products.length === 1 ? products[0] : null)
+                        visible[sugIdx] ||
+                        visible[0] ||
+                        null
                       if (exact) {
                         handleAddProduct(exact)
                         setSearch('')
+                        setSugIdx(0)
                       }
                     }
                   }}
@@ -1144,7 +1239,7 @@ export default function AdminPOS() {
               {/* Live Suggestions Dropdown when typing code or name */}
               {search.trim().length > 0 && products.length > 0 && (
                 <div className="absolute left-0 right-0 top-full mt-1 z-30 bg-white border border-gray-200 rounded-xl shadow-xl max-h-60 overflow-y-auto divide-y divide-gray-100">
-                  {products.slice(0, 8).map((p: any) => (
+                  {products.slice(0, 8).map((p: any, idx: number) => (
                     <button
                       key={`sug-${p.id}`}
                       type="button"
@@ -1153,7 +1248,7 @@ export default function AdminPOS() {
                         setSearch('')
                         setTimeout(() => searchInputRef.current?.focus(), 60)
                       }}
-                      className="w-full px-3 py-2 text-left hover:bg-rose-50 flex items-center justify-between gap-2 transition-colors"
+                      className={`w-full px-3 py-2 text-left flex items-center justify-between gap-2 transition-colors ${idx === sugIdx ? 'bg-rose-100' : 'hover:bg-rose-50'}`}
                     >
                       <div className="flex items-center gap-2 min-w-0">
                         <span className="px-1.5 py-0.5 bg-navy-900 text-white text-[10px] font-mono font-bold rounded flex-shrink-0">
@@ -1574,26 +1669,26 @@ export default function AdminPOS() {
                 ))}
               </div>
               <div>
-                <p className="text-xs font-bold text-gray-500 uppercase mb-2">Payment Method</p>
+                <p className="text-xs font-bold text-gray-500 uppercase mb-2">Payment Method <span className="text-[10px] font-normal text-gray-400">(1 / 2 / 3 or Alt+1/2/3)</span></p>
                 <div className="grid grid-cols-3 gap-2">
-                  {[{ v: 'cash', label: '💵 Cash' }, { v: 'upi', label: '📱 UPI' }, { v: 'card', label: '💳 Card' }].map(m => (
+                  {[{ v: 'cash', label: '💵 Cash', k: '1' }, { v: 'upi', label: '📱 UPI', k: '2' }, { v: 'card', label: '💳 Card', k: '3' }].map(m => (
                     <button key={m.v} onClick={() => setPayMethod(m.v)}
                       className={`py-3 rounded-2xl text-sm font-bold border-2 transition-all active:scale-95 ${payMethod === m.v ? 'border-brand-500 bg-rose-50 text-brand-600' : 'border-gray-200 text-gray-600 hover:border-gray-300'}`}>
-                      {m.label}
+                      <span className="text-[10px] font-mono opacity-60 mr-1">[{m.k}]</span>{m.label}
                     </button>
                   ))}
                 </div>
               </div>
               <div className="flex gap-3">
                 <div className="flex-1">
-                  <p className="text-xs font-bold text-gray-500 uppercase mb-1">Discount (₹)</p>
-                  <input type="number" value={discount} onChange={e => setDiscount(e.target.value)} placeholder="0"
+                  <p className="text-xs font-bold text-gray-500 uppercase mb-1">Discount (₹) <span className="text-[10px] font-normal text-gray-400">Alt+D</span></p>
+                  <input ref={discountInputRef} type="number" value={discount} onChange={e => setDiscount(e.target.value)} placeholder="0"
                     className="w-full px-3 py-2.5 border-2 border-gray-200 rounded-xl text-sm focus:border-brand-500 outline-none" />
                 </div>
                 {payMethod === 'cash' && (
                   <div className="flex-1">
-                    <p className="text-xs font-bold text-gray-500 uppercase mb-1">Cash Given (₹)</p>
-                    <input type="number" value={cashGiven} onChange={e => setCashGiven(e.target.value)} placeholder={finalTotal.toFixed(2)}
+                    <p className="text-xs font-bold text-gray-500 uppercase mb-1">Cash Given (₹) <span className="text-[10px] font-normal text-gray-400">Alt+G</span></p>
+                    <input ref={cashInputRef} type="number" value={cashGiven} onChange={e => setCashGiven(e.target.value)} placeholder={finalTotal.toFixed(2)}
                       className="w-full px-3 py-2.5 border-2 border-gray-200 rounded-xl text-sm focus:border-brand-500 outline-none" />
                   </div>
                 )}
@@ -1611,7 +1706,7 @@ export default function AdminPOS() {
               <button onClick={doCheckout} disabled={processing || !cart.items.length}
                 className="w-full py-4 bg-brand-500 text-white font-extrabold text-lg rounded-2xl hover:bg-brand-600 disabled:opacity-50 flex items-center justify-center gap-2 active:scale-[0.98] shadow-lg shadow-brand-500/20">
                 <Banknote className="w-5 h-5" />
-                {processing ? 'Processing…' : `Collect ₹${finalTotal.toFixed(2)}`}
+                {processing ? 'Processing…' : `Collect ₹${finalTotal.toFixed(2)} (Enter ↵)`}
               </button>
             </div>
           </div>
@@ -1630,13 +1725,13 @@ export default function AdminPOS() {
             <p className="text-sm text-gray-400 mt-1">Bill #{completedBill.bill.bill_number}</p>
             {change > 0 && <p className="mt-3 text-lg font-bold text-blue-600 bg-blue-50 rounded-2xl py-3">Return ₹{change.toFixed(2)} change</p>}
             <div className="flex gap-3 mt-5">
-              <button onClick={() => { printBill(completedBill.bill, completedBill.items, completedBill.bill?.customer_name || '', completedBill.bill?.customer_phone || '', lastPayMethod, lastDiscount); setCompletedBill(null) }}
+              <button onClick={() => { printBill(completedBill.bill, completedBill.items, completedBill.bill?.customer_name || '', completedBill.bill?.customer_phone || '', lastPayMethod, lastDiscount); setCompletedBill(null); setTimeout(() => searchInputRef.current?.focus(), 60) }}
                 className="flex-1 py-3.5 border-2 border-brand-500 text-brand-600 font-bold rounded-2xl hover:bg-rose-50 flex items-center justify-center gap-2 active:scale-95">
-                <Printer className="w-4 h-4" /> Print
+                <Printer className="w-4 h-4" /> Print (Enter)
               </button>
-              <button onClick={() => setCompletedBill(null)}
+              <button onClick={() => { setCompletedBill(null); setTimeout(() => searchInputRef.current?.focus(), 60) }}
                 className="flex-1 py-3.5 bg-brand-500 text-white font-bold rounded-2xl hover:bg-brand-600 active:scale-95">
-                New Sale
+                New Sale (Esc)
               </button>
             </div>
           </div>
@@ -1918,6 +2013,27 @@ export default function AdminPOS() {
               })()}
             </div>
           </div>
+        </div>
+      )}
+
+      {/* Alt-key live shortcut overlay (LS Central style) */}
+      {altHeld && (
+        <div className="fixed bottom-4 left-1/2 -translate-x-1/2 z-[60] bg-navy-900/95 text-white px-4 py-2.5 rounded-2xl shadow-2xl border border-white/15 flex flex-wrap items-center gap-3 text-xs font-semibold pointer-events-none">
+          {[
+            ['Alt+S', 'Search'],
+            ['Alt+C', 'Customer'],
+            ['Alt+P', 'Pay'],
+            ['Alt+H', 'Hold'],
+            ['Alt+R', 'Recall'],
+            ['Alt+M', 'Summary'],
+            ['Alt+B', 'History'],
+            ['Alt+X', 'Clear Cart'],
+          ].map(([k, lbl]) => (
+            <span key={k} className="inline-flex items-center gap-1.5">
+              <kbd className="px-1.5 py-0.5 bg-white/20 rounded text-[10px] font-mono font-bold text-amber-300">{k}</kbd>
+              <span>{lbl}</span>
+            </span>
+          ))}
         </div>
       )}
     </div>
