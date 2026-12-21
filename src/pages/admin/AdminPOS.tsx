@@ -258,6 +258,14 @@ export default function AdminPOS() {
   const searchInputRef = useRef<HTMLInputElement | null>(null)
   const discountInputRef = useRef<HTMLInputElement | null>(null)
   const cashInputRef = useRef<HTMLInputElement | null>(null)
+  const checkoutModalRef = useRef<HTMLDivElement | null>(null)
+
+  useEffect(() => {
+    if (checkoutOpen) {
+      searchInputRef.current?.blur()
+      setTimeout(() => checkoutModalRef.current?.focus(), 20)
+    }
+  }, [checkoutOpen])
   const barcodeRef = useRef<any>(null)
   const barcodeInput = useRef('')
   const barcodeTimer = useRef<any>(null)
@@ -492,9 +500,13 @@ export default function AdminPOS() {
 
       // Checkout modal zero-mouse shortcuts
       if (checkoutOpen) {
-        if ((e.altKey && e.key === '1') || (!inInput && e.key === '1')) { e.preventDefault(); setPayMethod('cash'); return }
-        if ((e.altKey && e.key === '2') || (!inInput && e.key === '2')) { e.preventDefault(); setPayMethod('upi'); return }
-        if ((e.altKey && e.key === '3') || (!inInput && e.key === '3')) { e.preventDefault(); setPayMethod('card'); return }
+        const inCheckoutInput = document.activeElement === discountInputRef.current || document.activeElement === cashInputRef.current
+        const is1 = e.key === '1' || e.code === 'Digit1' || e.code === 'Numpad1'
+        const is2 = e.key === '2' || e.code === 'Digit2' || e.code === 'Numpad2'
+        const is3 = e.key === '3' || e.code === 'Digit3' || e.code === 'Numpad3'
+        if ((e.altKey && is1) || (!inCheckoutInput && is1)) { e.preventDefault(); setPayMethod('cash'); return }
+        if ((e.altKey && is2) || (!inCheckoutInput && is2)) { e.preventDefault(); setPayMethod('upi'); return }
+        if ((e.altKey && is3) || (!inCheckoutInput && is3)) { e.preventDefault(); setPayMethod('card'); return }
         if (e.altKey && e.key.toLowerCase() === 'd') { e.preventDefault(); discountInputRef.current?.focus(); discountInputRef.current?.select(); return }
         if (e.altKey && e.key.toLowerCase() === 'g') { e.preventDefault(); setPayMethod('cash'); setTimeout(() => { cashInputRef.current?.focus(); cashInputRef.current?.select() }, 30); return }
         if ((e.key === 'Enter' || (e.ctrlKey && e.key === 'Enter')) && !processing && cart.items.length > 0) {
@@ -1682,7 +1694,7 @@ export default function AdminPOS() {
       {/* Checkout Modal */}
       {checkoutOpen && (
         <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/50 p-0 sm:p-4" onClick={() => setCheckoutOpen(false)}>
-          <div className="bg-white w-full sm:w-96 sm:rounded-2xl rounded-t-3xl shadow-2xl max-h-[90vh] overflow-y-auto" onClick={e => e.stopPropagation()}>
+          <div ref={checkoutModalRef} tabIndex={-1} className="bg-white w-full sm:w-96 sm:rounded-2xl rounded-t-3xl shadow-2xl max-h-[90vh] overflow-y-auto outline-none" onClick={e => e.stopPropagation()}>
             <div className="flex items-center justify-between px-5 py-4 border-b sticky top-0 bg-white z-10">
               <h2 className="font-bold text-lg">Complete Sale</h2>
               <button onClick={() => setCheckoutOpen(false)} className="p-2 rounded-xl hover:bg-gray-100 text-gray-400"><X className="w-5 h-5" /></button>
