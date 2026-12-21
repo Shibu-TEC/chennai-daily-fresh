@@ -35,7 +35,7 @@ app.use(helmet({
       styleSrc: ["'self'", "'unsafe-inline'", "https://fonts.googleapis.com", "https://accounts.google.com"],
       imgSrc: ["'self'", "data:", "https:", "blob:"],
       fontSrc: ["'self'", "data:", "https://fonts.gstatic.com"],
-      connectSrc: ["'self'", "https://thevillagefreshmeat.in", "wss://thevillagefreshmeat.in", "https://accounts.google.com", "https://oauth2.googleapis.com", "https://nominatim.openstreetmap.org"],
+      connectSrc: ["'self'", "https://chennaifresh.in", "https://www.chennaifresh.in", "wss://chennaifresh.in", "https://thevillagefreshmeat.in", "wss://thevillagefreshmeat.in", "https://accounts.google.com", "https://oauth2.googleapis.com", "https://nominatim.openstreetmap.org"],
       frameSrc: ["'self'", "https://accounts.google.com"],
       frameAncestors: ["'self'"],
       objectSrc: ["'none'"],
@@ -64,6 +64,8 @@ app.use((req, _res, next) => {
 app.use(cors({
   origin: (origin, callback) => {
     const allowedOrigins = [
+      'https://chennaifresh.in',
+      'https://www.chennaifresh.in',
       'https://thevillagefreshmeat.in',
       'https://desktop-uhdgqkf.tailcc05db.ts.net:8443',
       'https://desktop-uhdgqkf.tailcc05db.ts.net:10000',
@@ -72,6 +74,8 @@ app.use(cors({
       'http://127.0.0.1:5173',
       'http://localhost:5174',
       'http://127.0.0.1:5174',
+      'http://localhost:5175',
+      'http://127.0.0.1:5175',
       'http://localhost:4000',
       'http://127.0.0.1:4000',
       'http://localhost:5175',
