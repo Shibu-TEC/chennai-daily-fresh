@@ -1724,13 +1724,13 @@ export default function AdminPOS() {
               <div className="flex gap-3">
                 <div className="flex-1">
                   <p className="text-xs font-bold text-gray-500 uppercase mb-1">Discount (₹) <span className="text-[10px] font-normal text-gray-400">D</span></p>
-                  <input ref={discountInputRef} type="number" value={discount} onChange={e => setDiscount(e.target.value)} placeholder="0"
+                  <input ref={discountInputRef} type="text" inputMode="decimal" value={discount} onChange={e => setDiscount(e.target.value.replace(/[^0-9.]/g, ''))} placeholder="0"
                     className="w-full px-3 py-2.5 border-2 border-gray-200 rounded-xl text-sm focus:border-brand-500 outline-none" />
                 </div>
                 {payMethod === 'cash' && (
                   <div className="flex-1">
                     <p className="text-xs font-bold text-gray-500 uppercase mb-1">Cash Given (₹) <span className="text-[10px] font-normal text-gray-400">G</span></p>
-                    <input ref={cashInputRef} type="number" value={cashGiven} onChange={e => setCashGiven(e.target.value)} placeholder={finalTotal.toFixed(2)}
+                    <input ref={cashInputRef} type="text" inputMode="decimal" value={cashGiven} onChange={e => setCashGiven(e.target.value.replace(/[^0-9.]/g, ''))} placeholder={finalTotal.toFixed(2)}
                       className="w-full px-3 py-2.5 border-2 border-gray-200 rounded-xl text-sm focus:border-brand-500 outline-none" />
                   </div>
                 )}

@@ -1,5 +1,5 @@
 // Chennai Daily Fresh Service Worker - Offline-First PWA + Push Notifications
-const CACHE_NAME = 'chennaidailyfresh-v10';
+const CACHE_NAME = 'chennaidailyfresh-v11';
 
 // Cached copies must not keep Content-Encoding/Content-Length: the stored body is already decoded
 async function toCacheable(res) {
