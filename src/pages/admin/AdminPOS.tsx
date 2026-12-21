@@ -133,7 +133,12 @@ function WeightModal({ product, onAdd, onClose }: { product: any; onAdd: (qty: n
         <div className="flex items-center justify-between px-5 py-4 bg-navy-900 text-white flex-shrink-0">
           <div>
             <h3 className="font-bold text-base">{product.name}</h3>
-            <p className="text-sm text-amber-300 font-semibold">₹{product.unit_price} / {product.unit}</p>
+            <p className="text-sm text-amber-300 font-semibold">
+              ₹{product.unit_price} / {product.unit}
+              <span className="ml-2 text-xs text-emerald-300 font-medium">
+                · Stock: {Number(product.stock_units ?? product.stock_kg ?? 0)} {product.unit === 'g' ? 'pack' : product.unit === 'pcs' ? 'pc' : product.unit}
+              </span>
+            </p>
           </div>
           <button onClick={onClose} aria-label="Close" className="p-2 rounded-xl bg-white/15 hover:bg-white/25"><X className="w-5 h-5" /></button>
         </div>
@@ -1268,9 +1273,14 @@ export default function AdminPOS() {
                         </span>
                         <span className="text-xs font-bold text-gray-900 truncate">{p.name}</span>
                       </div>
-                      <span className="text-xs font-extrabold text-brand-600 flex-shrink-0">
-                        ₹{p.unit_price}/{p.unit === 'g' ? 'pack' : p.unit === 'pcs' ? 'pc' : p.unit}
-                      </span>
+                      <div className="flex items-center gap-2 flex-shrink-0">
+                        <span className={`text-[10px] font-bold px-1.5 py-0.5 rounded ${Number(p.stock_units ?? p.stock_kg ?? 0) <= 0 ? 'bg-red-100 text-red-700' : Number(p.stock_units ?? p.stock_kg ?? 0) <= 5 ? 'bg-amber-100 text-amber-700' : 'bg-emerald-50 text-emerald-700'}`}>
+                          {Number(p.stock_units ?? p.stock_kg ?? 0) <= 0 ? 'Out' : `${Number(p.stock_units ?? p.stock_kg ?? 0)} ${p.unit === 'g' ? 'pk' : p.unit === 'pcs' ? 'pc' : p.unit}`}
+                        </span>
+                        <span className="text-xs font-extrabold text-brand-600">
+                          ₹{p.unit_price}/{p.unit === 'g' ? 'pack' : p.unit === 'pcs' ? 'pc' : p.unit}
+                        </span>
+                      </div>
                     </button>
                   ))}
                 </div>
@@ -1313,10 +1323,19 @@ export default function AdminPOS() {
                       {/* Info */}
                       <div className="p-2">
                         <p className="text-[11px] md:text-xs font-bold text-gray-900 leading-tight line-clamp-2 min-h-[28px]">{p.name}</p>
-                        <div className="flex items-center justify-between mt-1">
+                        <div className="flex items-center justify-between gap-1 mt-1">
                           <p className="text-xs md:text-sm font-extrabold text-brand-600">
                             ₹{p.unit_price}<span className="text-[9px] md:text-[10px] text-gray-500 font-normal ml-0.5">/{p.unit === 'g' ? 'pack' : p.unit === 'pcs' ? 'pc' : p.unit}</span>
                           </p>
+                          {(() => {
+                            const sv = Number(p.stock_units ?? p.stock_kg ?? 0)
+                            const su = p.unit === 'g' ? 'pk' : p.unit === 'pcs' ? 'pc' : (p.unit || 'kg')
+                            return (
+                              <span className={`text-[9px] md:text-[10px] font-bold px-1.5 py-0.5 rounded-md flex-shrink-0 ${sv <= 0 ? 'bg-red-100 text-red-700' : sv <= 5 ? 'bg-amber-100 text-amber-700' : 'bg-emerald-50 text-emerald-700'}`}>
+                                {sv <= 0 ? 'Out' : `${Number.isInteger(sv) ? sv : sv.toFixed(1)} ${su}`}
+                              </span>
+                            )
+                          })()}
                         </div>
                       </div>
                       {/* POS Code Badge */}
