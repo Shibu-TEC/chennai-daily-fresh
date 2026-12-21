@@ -2,7 +2,7 @@ name: Build & Publish Docker Image
 
 on:
   push:
-    branches: [master]
+    branches: [main, master]
   workflow_dispatch:
 
 jobs:
@@ -32,8 +32,8 @@ jobs:
           context: .
           push: true
           tags: |
-            ghcr.io/shibu-tec/thavaram-app:latest
-            ghcr.io/shibu-tec/thavaram-app:${{ github.sha }}
+            ghcr.io/shibu-tec/chennai-daily-fresh:latest
+            ghcr.io/shibu-tec/chennai-daily-fresh:${{ github.sha }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
           labels: |
