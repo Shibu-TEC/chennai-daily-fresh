@@ -1042,7 +1042,6 @@ export default function AdminPOS() {
               <span>{customerName || customerPhone ? `👤 ${customerName || customerPhone}` : '👤 Walk-in'}</span>
               <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-white/15 text-slate-200 hidden sm:inline">F3 · Switch</span>
             </p>
-            <p className="text-[9px] text-slate-300 hidden lg:block">F2 Search · F3 Customer · F4 Pay · F6 Hold · F7 Recall · F8 Summary · F9 History</p>
           </button>
 
           {/* Live Online / Offline + Sync Queue Pill */}
@@ -1145,9 +1144,44 @@ export default function AdminPOS() {
             </button>
           )}
         </div>
-      </div>
 
-      {/* ── Sync / Offline Notice Banner ── */}
+        {/* Dedicated POS Keyboard Shortcut Bar (desktop/tablet) */}
+        <div className="hidden md:flex items-center justify-between gap-2 px-3 py-1.5 bg-black/25 border-t border-white/10 text-[11px] overflow-x-auto">
+          <div className="flex items-center gap-1.5 flex-wrap">
+            {[
+              { key: 'F1', label: 'Codes', onClick: () => setShowCodesModal(true) },
+              { key: 'F2', label: 'Search', onClick: () => { searchInputRef.current?.focus(); searchInputRef.current?.select() } },
+              { key: 'F3', label: 'Customer', onClick: () => setShowCustomerModal(true) },
+              { key: 'F4', label: 'Pay', highlight: true, onClick: () => { if (cart.items.length > 0) setCheckoutOpen(true) } },
+              { key: 'F6', label: 'Hold', onClick: parkBill },
+              { key: 'F7', label: 'Recall', onClick: () => { loadParked(); setShowParked(true) } },
+              { key: 'F8', label: 'Summary', onClick: loadDaySummary },
+              { key: 'F9', label: 'History', onClick: loadHistory },
+              { key: 'Alt+X', label: 'Clear', onClick: clearCartItems },
+            ].map((sc) => (
+              <button
+                key={sc.key}
+                type="button"
+                onClick={sc.onClick}
+                className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md border transition-colors ${
+                  sc.highlight
+                    ? 'bg-brand-500/90 hover:bg-brand-500 border-brand-400 text-white font-bold'
+                    : 'bg-white/10 hover:bg-white/20 border-white/15 text-slate-100'
+                }`}
+              >
+                <kbd className="px-1 py-0.2 bg-black/30 rounded text-[10px] font-mono font-bold text-amber-300">{sc.key}</kbd>
+                <span>{sc.label}</span>
+              </button>
+            ))}
+          </div>
+          <div className="hidden xl:flex items-center gap-2.5 text-[10px] text-slate-300 flex-shrink-0">
+            <span><kbd className="px-1 py-0.5 bg-white/10 rounded font-mono text-amber-200">+ / - / Del</kbd> Qty</span>
+            <span><kbd className="px-1 py-0.5 bg-white/10 rounded font-mono text-amber-200">↑↓ + ↵</kbd> Pick</span>
+            <span><kbd className="px-1 py-0.5 bg-white/10 rounded font-mono text-amber-200">1·2·3</kbd> Pay Mode</span>
+            <span><kbd className="px-1 py-0.5 bg-white/10 rounded font-mono text-amber-200">Esc</kbd> Reset</span>
+          </div>
+        </div>
+      </div>
       {syncNotice && (
         <div className="bg-amber-50 border-b border-amber-200 px-3 py-1.5 text-xs font-semibold text-amber-900 flex items-center justify-between">
           <span>{syncNotice}</span>
