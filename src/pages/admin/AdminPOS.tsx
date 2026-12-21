@@ -263,9 +263,11 @@ export default function AdminPOS() {
   useEffect(() => {
     if (checkoutOpen) {
       searchInputRef.current?.blur()
-      setTimeout(() => checkoutModalRef.current?.focus(), 20)
+      setTimeout(() => checkoutModalRef.current?.focus(), 30)
+    } else if (!completedBill && step === 'billing') {
+      setTimeout(() => searchInputRef.current?.focus(), 60)
     }
-  }, [checkoutOpen])
+  }, [checkoutOpen, completedBill, step])
   const barcodeRef = useRef<any>(null)
   const barcodeInput = useRef('')
   const barcodeTimer = useRef<any>(null)
