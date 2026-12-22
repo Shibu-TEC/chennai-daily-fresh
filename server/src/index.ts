@@ -106,31 +106,23 @@ app.use(licenseCheckMiddleware)
 // ── Rate Limiting ─────────────────────────────────────────────────────────────
 try {
   const rateLimit = require('express-rate-limit')
-  // General API: 200 requests per minute per IP
-  const apiLimiter = rateLimit.default ? rateLimit.default({
-    windowMs: 60 * 1000, max: 200, standardHeaders: true, legacyHeaders: false,
-    message: { error: 'Too many requests, please try again later.' }
-  }) : rateLimit({
-    windowMs: 60 * 1000, max: 200, standardHeaders: true, legacyHeaders: false,
+  const makeLimiter = (opts: any) => (rateLimit.default ? rateLimit.default(opts) : rateLimit(opts))
+  const keyGenerator = (req: any) => String(req.headers['cf-connecting-ip'] || req.ip || 'unknown')
+  // General API: 500 requests per minute per client IP
+  const apiLimiter = makeLimiter({
+    windowMs: 60 * 1000, max: 500, standardHeaders: true, legacyHeaders: false, keyGenerator,
     message: { error: 'Too many requests, please try again later.' }
   })
-  // PHASE 2: Strict limiter for login: 5 attempts per 15 minutes per IP
-  const authLimiter = rateLimit.default ? rateLimit.default({
-    windowMs: 15 * 60 * 1000, max: 5, standardHeaders: true, legacyHeaders: false,
-    message: { error: 'Too many login attempts. Please try again in 15 minutes.' },
-    skipSuccessfulRequests: true, // Do not count successful requests
-  }) : rateLimit({
-    windowMs: 15 * 60 * 1000, max: 5, standardHeaders: true, legacyHeaders: false,
+  // Login limiter: 15 failed attempts per 15 minutes per client IP
+  const authLimiter = makeLimiter({
+    windowMs: 15 * 60 * 1000, max: 15, standardHeaders: true, legacyHeaders: false, keyGenerator,
     message: { error: 'Too many login attempts. Please try again in 15 minutes.' },
     skipSuccessfulRequests: true,
   })
-  // PHASE 2: Register limiter: 3 attempts per hour per IP
-  const registerLimiter = rateLimit.default ? rateLimit.default({
-    windowMs: 60 * 60 * 1000, max: 3, standardHeaders: true, legacyHeaders: false,
-    message: { error: 'Too many registration attempts. Please try again in 1 hour.' }
-  }) : rateLimit({
-    windowMs: 60 * 60 * 1000, max: 3, standardHeaders: true, legacyHeaders: false,
-    message: { error: 'Too many registration attempts. Please try again in 1 hour.' }
+  // Register limiter: 20 attempts per 15 minutes per client IP
+  const registerLimiter = makeLimiter({
+    windowMs: 15 * 60 * 1000, max: 20, standardHeaders: true, legacyHeaders: false, keyGenerator,
+    message: { error: 'Too many registration attempts. Please try again in 15 minutes.' }
   })
   app.use('/api/', apiLimiter)
   app.use('/api/auth/login', authLimiter)
