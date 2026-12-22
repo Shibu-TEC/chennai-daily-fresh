@@ -8,7 +8,7 @@ const router = Router()
 
 const sign = (user: any) => jwt.sign(
   { id: user.id, username: user.username, role: user.role },
-  process.env.JWT_SECRET as string,
+  (process.env.JWT_SECRET || process.env.JWT_ACCESS_SECRET) as string,
   { expiresIn: '7d' }
 )
 
@@ -78,7 +78,7 @@ router.get('/me', async (req: Request, res: Response) => {
   try {
     const token = req.cookies?.token || req.headers.authorization?.replace('Bearer ', '')
     if (!token) return res.json({ authenticated: false, user: null })
-    const decoded: any = jwt.verify(token, process.env.JWT_SECRET as string)
+    const decoded: any = jwt.verify(token, (process.env.JWT_SECRET || process.env.JWT_ACCESS_SECRET) as string)
     const { rows } = await query('SELECT * FROM users WHERE id=$1 LIMIT 1', [decoded.id])
     if (!rows[0]) return res.json({ authenticated: false, user: null })
     res.json(userShape(rows[0]))
