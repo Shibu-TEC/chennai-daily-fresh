@@ -5,7 +5,7 @@ import { Mail, Lock, ArrowRight, Eye, EyeOff, User } from 'lucide-react'
 import { useAuth } from '../../context/AuthContext'
 import BuildinbloczSignature from '../../components/BuildinbloczSignature'
 
-const GOOGLE_CLIENT_ID = '548144059739-11eln4pt711iqhj1a5s2ajhn3g57afe1.apps.googleusercontent.com'
+const GOOGLE_CLIENT_ID = '490095049566-fdtvqhc9di0h7h2qvhlb56u7l2qohgpm.apps.googleusercontent.com'
 
 export default function Login() {
   usePageMeta('Login | Chennai Daily Fresh', undefined, '/login', true)
