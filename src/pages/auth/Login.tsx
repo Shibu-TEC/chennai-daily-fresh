@@ -68,7 +68,7 @@ export default function Login() {
       const timeout = setTimeout(() => clearInterval(interval), 5000)
       return () => { clearInterval(interval); clearTimeout(timeout) }
     }
-  }, [])
+  }, [mode])
 
   const handleGoogleResponse = async (response: any) => {
     setError('')
@@ -149,7 +149,7 @@ export default function Login() {
   }
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-rose-50 to-amber-50 flex items-center justify-center px-4">
+    <div className="min-h-screen bg-gradient-to-br from-emerald-50 via-green-50 to-lime-50 flex items-center justify-center px-4">
       <div className="w-full max-w-sm">
         <div className="text-center mb-6">
           <img src="/images/chennai-daily-fresh-logo.jpg" alt="Chennai Daily Fresh" className="w-16 h-16 rounded-full mx-auto mb-3 object-contain" />
