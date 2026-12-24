@@ -406,7 +406,7 @@ app.listen(PORT, async () => {
     if (fs.existsSync(schemaFile)) {
       try {
         const schemaSql = fs.readFileSync(schemaFile, 'utf8')
-        const stmts = schemaSql.split(';').map((s: string) => s.trim()).filter((s: string) => s.length > 0 && !s.startsWith('--'))
+        const stmts = schemaSql.split(';').map((s: string) => s.trim()).filter((s: string) => s.replace(/--[^\n]*/g, '').trim().length > 0)
         for (const stmt of stmts) {
           try { await local.query(stmt) } catch (e: any) {
             if (!e.message.includes('already exists') && !e.message.includes('duplicate')) {

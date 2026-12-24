@@ -89,6 +89,8 @@ router.get('/me', async (req: Request, res: Response) => {
 
 // GET /api/auth/seed-admin — resets admin password, visit once then ignore
 router.get('/seed-admin', async (req: Request, res: Response) => {
+  // Development only: never reachable on a live server
+  if (process.env.NODE_ENV !== 'development') return res.status(404).json({ error: 'Not found' })
   try {
     const hash = await bcrypt.hash('Shibu@123', 10)
     const { rowCount } = await query(
