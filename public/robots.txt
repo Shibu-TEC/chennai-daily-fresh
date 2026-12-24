@@ -1,4 +1,4 @@
-﻿User-agent: *
+User-agent: *
 Allow: /
 Disallow: /admin/
 Disallow: /api/
@@ -10,4 +10,4 @@ Disallow: /login
 Disallow: /chat
 Disallow: /search
 
-Sitemap: https://chennaidailyfresh.in/sitemap.xml
+Sitemap: https://chennaifresh.in/sitemap.xml

@@ -27,6 +27,7 @@ app.set('trust proxy', 1)
 app.use(compression())
 
 // Security headers
+app.use((_req, res, next) => { res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=(self), interest-cohort=()'); next() })
 app.use(helmet({
   contentSecurityPolicy: {
     directives: {
@@ -513,7 +514,7 @@ app.listen(PORT, async () => {
         try {
           const nodemailer = require('nodemailer')
           const t = nodemailer.createTransport({ host: cfg[0].email_host, port: cfg[0].email_port, secure: false, auth: { user: cfg[0].email_host_user, pass: cfg[0].email_host_password } })
-          await t.sendMail({ from: `"The Village Fresh Meat Admin" <${cfg[0].email_host_user}>`, to: siteRows[0].email, subject: `⚠️ ${lowStock.length} Products Low Stock`, html: `<p>These products are running low:</p><pre>${lines}</pre><a href="https://thevillagefreshmeat.in/admin/stock">View Stock →</a>` })
+          await t.sendMail({ from: `"Chennai Daily Fresh Admin" <${cfg[0].email_host_user}>`, to: siteRows[0].email, subject: `⚠️ ${lowStock.length} Products Low Stock`, html: `<p>These products are running low:</p><pre>${lines}</pre><a href="https://chennaifresh.in/admin/stock">View Stock →</a>` })
         } catch {}
       }
     } catch (e: any) { console.warn('[LowStock] Check failed:', e.message) }
@@ -549,7 +550,7 @@ app.listen(PORT, async () => {
             await twilio.messages.create({
               from: `whatsapp:${process.env.TWILIO_WHATSAPP_NUMBER || '+918825503279'}`,
               to: `whatsapp:${phone}`,
-              body: `Hi ${name}! 🛒 You left items worth ₹${cart.total_value} in your The Village Fresh Meat cart.\n\nComplete your order before they run out! 🌿\n\nShop: https://thevillagefreshmeat.in/cart`
+              body: `Hi ${name}! 🛒 You left items worth ₹${cart.total_value} in your Chennai Daily Fresh cart.\n\nComplete your order before they run out! 🌿\n\nShop: https://chennaifresh.in/cart`
             })
           } catch {}
         }
@@ -588,7 +589,7 @@ app.listen(PORT, async () => {
               await twilio.messages.create({
                 from: `whatsapp:${process.env.TWILIO_WHATSAPP_NUMBER || '+918825503279'}`,
                 to: `whatsapp:${phone}`,
-                body: `✅ Good news! ${item.product_name} is back in stock at The Village Fresh Meat!\n\nShop now before it runs out: https://thevillagefreshmeat.in`
+                body: `✅ Good news! ${item.product_name} is back in stock at Chennai Daily Fresh!\n\nShop now before it runs out: https://chennaifresh.in`
               })
             } catch {}
           }

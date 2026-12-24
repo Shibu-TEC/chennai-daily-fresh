@@ -20,8 +20,19 @@ function getRazorpay() {
 // Called by frontend before showing Razorpay checkout dialog
 router.post('/create-razorpay-order', auth, async (req: Request, res: Response) => {
   try {
-    const { order_id, amount } = req.body  // amount in rupees
-    if (!order_id || !amount) return res.status(400).json({ error: 'order_id and amount required' })
+    const { order_id } = req.body
+    if (!order_id) return res.status(400).json({ error: 'order_id required' })
+
+    // Amount is ALWAYS read from the stored order, never trusted from the client
+    const { rows: orderRows } = await query('SELECT id, user_id, total_amount, payment_status FROM orders WHERE id=$1', [order_id])
+    const order = orderRows[0]
+    if (!order) return res.status(404).json({ error: 'Order not found' })
+    if ((req as any).user.role !== 'admin' && String(order.user_id) !== String((req as any).user.id)) {
+      return res.status(403).json({ error: 'Not your order' })
+    }
+    if (order.payment_status === 'success') return res.status(400).json({ error: 'Order already paid' })
+    const amount = Number(order.total_amount)
+    if (!(amount > 0)) return res.status(400).json({ error: 'Invalid order amount' })
 
     const rzp = getRazorpay()
     if (!rzp) {
@@ -29,7 +40,7 @@ router.post('/create-razorpay-order', auth, async (req: Request, res: Response) 
     }
 
     const rzpOrder = await rzp.orders.create({
-      amount: Math.round(parseFloat(amount) * 100),  // in paise
+      amount: Math.round(amount * 100),  // in paise, from the stored order
       currency: 'INR',
       receipt: `order_${order_id}`,
     })
@@ -72,6 +83,17 @@ router.post('/verify-razorpay', auth, async (req: Request, res: Response) => {
 
     if (expectedSignature !== razorpay_signature) {
       return res.status(400).json({ error: 'Payment verification failed — invalid signature' })
+    }
+
+    // Make sure this Razorpay payment was created for THIS order, and that the caller owns it
+    const { rows: linkRows } = await query('SELECT order_id FROM payments WHERE razorpay_order_id=$1', [razorpay_order_id])
+    if (!linkRows[0] || String(linkRows[0].order_id) !== String(order_id)) {
+      return res.status(400).json({ error: 'Payment does not belong to this order' })
+    }
+    const { rows: ownRows } = await query('SELECT user_id FROM orders WHERE id=$1', [order_id])
+    if (!ownRows[0]) return res.status(404).json({ error: 'Order not found' })
+    if ((req as any).user.role !== 'admin' && String(ownRows[0].user_id) !== String((req as any).user.id)) {
+      return res.status(403).json({ error: 'Not your order' })
     }
 
     // Update payment record

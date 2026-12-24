@@ -217,7 +217,32 @@ router.post('/', auth, async (req: Request, res: Response) => {
     } = req.body
     if (!items || !items.length) return res.status(400).json({ error: 'No items in order' })
 
-    const orderSubtotal = parseFloat(subtotal || total_amount)
+    // ── Server-side pricing: prices come from the database, never from the browser ──
+    for (const item of items) {
+      const qty = Number(item.qty)
+      if (!Number.isFinite(qty) || qty <= 0 || qty > 1000) return res.status(400).json({ error: 'Invalid item quantity' })
+      item.qty = qty
+      if (item.product_id && Number(item.product_id) > 0) {
+        const { rows: [p] } = await query(
+          'SELECT CASE WHEN offer_price_value > 0 THEN offer_price_value ELSE base_price_value END AS price FROM products WHERE id=$1 AND is_active=true',
+          [item.product_id])
+        if (!p) return res.status(400).json({ error: 'An item in your cart is no longer available' })
+        item.price = Number(p.price)
+      } else if (item.subscription_plan_id) {
+        const { rows: [sp] } = await query('SELECT price FROM subscription_plans WHERE id=$1 AND is_active=true', [item.subscription_plan_id])
+        if (!sp) return res.status(400).json({ error: 'That subscription plan is no longer available' })
+        item.price = Number(sp.price)
+      } else if (item.package_id) {
+        const { rows: [pk] } = await query('SELECT ROUND(base_price*(1-discount_percentage/100.0),2) AS price FROM package_deals WHERE id=$1 AND is_active=true', [item.package_id])
+        if (!pk) return res.status(400).json({ error: 'That package is no longer available' })
+        item.price = Number(pk.price)
+      } else if (item.milk_plan_id) {
+        const { rows: [mp] } = await query('SELECT monthly_price AS price FROM milk_subscription_plans WHERE id=$1 AND is_active=true', [item.milk_plan_id])
+        if (!mp) return res.status(400).json({ error: 'That milk plan is no longer available' })
+        item.price = Number(mp.price)
+      }
+    }
+    const orderSubtotal = items.reduce((s: number, i: any) => s + Number(i.price) * Number(i.qty), 0)
 
     // ── Server-side promo re-validation (like Django checkout() view) ──────────
     let validatedPromoCode = ''
@@ -236,6 +261,12 @@ router.post('/', auth, async (req: Request, res: Response) => {
       }
     }
 
+    // Subscription discount is computed on the server from the customer's active plan
+    const { rows: [activeSub] } = await query(
+      `SELECT sp.discount_percentage FROM customer_subscriptions cs JOIN subscription_plans sp ON sp.id = cs.plan_id
+       WHERE cs.customer_id=$1 AND cs.status='active' AND cs.end_date > NOW() LIMIT 1`, [(req as any).user.id]).catch(() => ({ rows: [] as any[] }))
+    const serverSubDiscount = Math.round(orderSubtotal * (Number(activeSub?.discount_percentage || 0) / 100) * 100) / 100
+
     // Delivery fee
     const deliveryFee = (freeDelivery || orderSubtotal >= 500) ? 0 : 40
 
@@ -243,7 +274,7 @@ router.post('/', auth, async (req: Request, res: Response) => {
     let validatedPointsUsed = 0
     let loyaltyDiscount = 0
     const requestedPts = Math.floor(Number(loyalty_points_used || 0))
-    const preLoyaltyTotal = Math.max(orderSubtotal + deliveryFee - validatedPromoDiscount - parseFloat(subscription_discount || 0), 0)
+    const preLoyaltyTotal = Math.max(orderSubtotal + deliveryFee - validatedPromoDiscount - serverSubDiscount, 0)
     const rewardsCfg = await getRewardsConfig()
     if (requestedPts >= rewardsCfg.min_redeem_points && preLoyaltyTotal > 0 && rewardsCfg.rewards_enabled) {
       const { rows: balRows } = await query('SELECT COALESCE(SUM(points),0) AS balance FROM loyalty_points WHERE user_id=$1', [(req as any).user.id])
@@ -276,7 +307,7 @@ router.post('/', auth, async (req: Request, res: Response) => {
         checkout_phone || (req as any).user.phone || '',
         finalTotal, orderSubtotal,
         validatedPromoCode, validatedPromoDiscount,
-        parseFloat(subscription_discount || 0),
+        serverSubDiscount,
         payment_method || 'cod',
         shipping_address || '', notes || '',
         // Extract delivery date from notes ("Delivery: YYYY-MM-DD | ...")
@@ -610,7 +641,7 @@ async function sendOrderEmail(order: any, items: any[], user: any): Promise<void
 
     <!-- CTA -->
     <div style="padding:0 24px 24px;text-align:center">
-      <a href="https://thevillagefreshmeat.in/orders" style="display:inline-block;background:linear-gradient(135deg,#15803d,#16a34a);color:white;text-decoration:none;padding:14px 32px;border-radius:12px;font-weight:700;font-size:14px">
+      <a href="https://chennaifresh.in/orders" style="display:inline-block;background:linear-gradient(135deg,#15803d,#16a34a);color:white;text-decoration:none;padding:14px 32px;border-radius:12px;font-weight:700;font-size:14px">
         View My Orders →
       </a>
     </div>
@@ -618,7 +649,7 @@ async function sendOrderEmail(order: any, items: any[], user: any): Promise<void
     <!-- Footer -->
     <div style="background:#f9fafb;border-top:1px solid #e5e7eb;padding:20px 24px;text-align:center">
       <p style="margin:0;font-size:12px;color:#9ca3af">Questions? Reply to this email or WhatsApp us</p>
-      <p style="margin:6px 0 0;font-size:12px;color:#9ca3af">🌿 <strong>The Village Fresh Meat Shop</strong> · thevillagefreshmeat.in</p>
+      <p style="margin:6px 0 0;font-size:12px;color:#9ca3af">🌿 <strong>Chennai Daily Fresh</strong> · chennaifresh.in</p>
     </div>
   </div>
 </body>
@@ -660,7 +691,7 @@ async function sendOrderEmail(order: any, items: any[], user: any): Promise<void
             <strong>Items:</strong><br>${adminItemList}
           </div>
           <div style="margin-top:16px;text-align:center">
-            <a href="https://thevillagefreshmeat.in/admin/orders" style="background:#15803d;color:white;text-decoration:none;padding:10px 24px;border-radius:8px;font-weight:700;font-size:13px">View in Admin →</a>
+            <a href="https://chennaifresh.in/admin/orders" style="background:#15803d;color:white;text-decoration:none;padding:10px 24px;border-radius:8px;font-weight:700;font-size:13px">View in Admin →</a>
           </div>
         </div>
       </div>`,

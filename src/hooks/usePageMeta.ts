@@ -4,7 +4,7 @@ import { useEffect } from 'react'
 // Google indexes each page on its own, so every public page needs its own title.
 // Pass title = null while the page's data is still loading.
 
-const SITE_URL = 'https://chennaidailyfresh.in'
+const SITE_URL = 'https://chennaifresh.in'
 const SITE_NAME = 'Chennai Daily Fresh'
 const DEFAULT_TITLE = 'Chennai Daily Fresh | Fresh Vegetables & Fruits Delivered in 15 Mins'
 const DEFAULT_DESC = 'Farm-fresh vegetables, leafy greens, seasonal fruits, and cut packs delivered across Chennai in 15 minutes.'

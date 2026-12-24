@@ -38,7 +38,7 @@ async function checkAndSendLowStockAlert(productId: string, currentStock: number
             <h2 style="color:#e65100">⚠️ Low Stock Alert</h2>
             <p><strong>${productName}</strong> has only <strong>${currentStock} kg</strong> remaining.</p>
             <p>Please restock soon to avoid order fulfillment issues.</p>
-            <a href="https://thevillagefreshmeat.in/admin/stock" style="background:#2e7d32;color:white;padding:10px 20px;text-decoration:none;border-radius:8px">View Stock →</a>
+            <a href="https://chennaifresh.in/admin/stock" style="background:#2e7d32;color:white;padding:10px 20px;text-decoration:none;border-radius:8px">View Stock →</a>
           </div>`
         })
         console.log(`[LowStock] Alert sent for ${productName} (${currentStock}kg)`)
@@ -54,7 +54,7 @@ async function checkAndSendLowStockAlert(productId: string, currentStock: number
         await twilio.messages.create({
           from: `whatsapp:${process.env.TWILIO_WHATSAPP_NUMBER || '+918825503279'}`,
           to: `whatsapp:${phone}`,
-          body: `⚠️ LOW STOCK ALERT\n\n${productName} has only ${currentStock}kg left.\n\nRestock: https://thevillagefreshmeat.in/admin/stock`
+          body: `⚠️ LOW STOCK ALERT\n\n${productName} has only ${currentStock}kg left.\n\nRestock: https://chennaifresh.in/admin/stock`
         })
       } catch {}
     }

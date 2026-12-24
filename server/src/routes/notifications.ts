@@ -171,7 +171,7 @@ router.post('/send-email', auth, async (req: Request, res: Response) => {
           ${message.replace(/\n/g, '<br>')}
         </div>
         <div style="background:#f9fafb;border-top:1px solid #e5e7eb;padding:16px 24px;font-size:12px;color:#9ca3af;text-align:center">
-          🌿 The Village Fresh Meat Shop · thevillagefreshmeat.in
+          🌿 Chennai Daily Fresh · chennaifresh.in
         </div>
       </div>`
 
@@ -442,8 +442,8 @@ router.get('/twilio-config', auth, (req: Request, res: Response) => {
     phone_number: process.env.TWILIO_PHONE_NUMBER || '',
     whatsapp_number: process.env.TWILIO_WHATSAPP_NUMBER || '',
     configured: !!(process.env.TWILIO_ACCOUNT_SID && process.env.TWILIO_AUTH_TOKEN),
-    webhook_url: 'https://thevillagefreshmeat.in/api/whatsapp/incoming',
-    status_url: 'https://thevillagefreshmeat.in/api/whatsapp/status',
+    webhook_url: 'https://chennaifresh.in/api/whatsapp/incoming',
+    status_url: 'https://chennaifresh.in/api/whatsapp/status',
   })
 })
 
@@ -457,8 +457,8 @@ router.post('/configure-webhook', auth, async (req: Request, res: Response) => {
     if (!client) return res.status(400).json({ error: 'Twilio not configured' })
 
     const whatsappNumber = process.env.TWILIO_WHATSAPP_NUMBER || '+918825503279'
-    const incomingUrl = 'https://thevillagefreshmeat.in/api/whatsapp/incoming'
-    const statusUrl   = 'https://thevillagefreshmeat.in/api/whatsapp/status'
+    const incomingUrl = 'https://chennaifresh.in/api/whatsapp/incoming'
+    const statusUrl   = 'https://chennaifresh.in/api/whatsapp/status'
 
     // Find the phone number SID for our WhatsApp number
     const digits = whatsappNumber.replace(/\D/g, '')

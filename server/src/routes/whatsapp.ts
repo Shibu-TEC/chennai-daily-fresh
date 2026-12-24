@@ -140,7 +140,7 @@ export async function onOrderConfirmed(order: any): Promise<void> {
     `Phone: ${order.customer_phone || '—'}\n` +
     `Amount: ₹${order.total_amount}\n` +
     `Payment: ${order.payment_method?.toUpperCase() || 'COD'}\n\n` +
-    `View: https://thevillagefreshmeat.in/admin/orders`
+    `View: https://chennaifresh.in/admin/orders`
   ).catch(() => {})
 }
 
@@ -254,13 +254,13 @@ router.get('/messages', auth, async (req: Request, res: Response) => {
 function getAutoReply(message: string): string | null {
   const msg = (message || '').toLowerCase().trim()
   if (msg === 'hi' || msg === 'hello' || msg === 'hey') {
-    return 'Hello! 🌿 Welcome to The Village Fresh Meat. You can browse our fresh groceries at thevillagefreshmeat.in\n\nType "order" to check your last order status, or "help" for more options.'
+    return 'Hello! 🌿 Welcome to Chennai Daily Fresh. You can browse our fresh groceries at chennaifresh.in\n\nType "order" to check your last order status, or "help" for more options.'
   }
   if (msg === 'help' || msg === 'menu') {
-    return '🌿 *The Village Fresh Meat* - How can we help?\n\n1️⃣ Type "order" - Check order status\n2️⃣ Type "delivery" - Delivery schedule info\n3️⃣ Type "contact" - Speak to us\n4️⃣ Visit thevillagefreshmeat.in to shop'
+    return '🌿 *Chennai Daily Fresh* - How can we help?\n\n1️⃣ Type "order" - Check order status\n2️⃣ Type "delivery" - Delivery schedule info\n3️⃣ Type "contact" - Speak to us\n4️⃣ Visit chennaifresh.in to shop'
   }
   if (msg === 'order' || msg === 'status') {
-    return 'To check your order status, please visit:\n👉 thevillagefreshmeat.in/account\n\nOr reply with your order number (e.g. TH12345678)'
+    return 'To check your order status, please visit:\n👉 chennaifresh.in/account\n\nOr reply with your order number (e.g. TH12345678)'
   }
   if (msg === 'delivery') {
     return '🚚 *Delivery Schedule*\nWe deliver Tuesday to Saturday, 6 AM - 9 AM.\n\nOrders placed before 8 PM are delivered next delivery day.'

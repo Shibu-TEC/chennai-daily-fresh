@@ -126,16 +126,26 @@ router.get('/payment-public', async (req: Request, res: Response) => {
 })
 
 // ── PAYMENT SETTINGS ──────────────────────────────────────────────────────────
+import { encryptSecret, decryptSecret, encryptionReady } from '../utils/pqSecretBox'
+
 router.get('/payment', auth, async (req: Request, res: Response) => {
   try {
     const { rows } = await query('SELECT * FROM payment_settings LIMIT 1')
-    res.json(rows[0] || {})
+    const row: any = rows[0] || {}
+    if (row.razorpay_key_secret) {
+      try { row.razorpay_key_secret = decryptSecret(row.razorpay_key_secret) } catch (e: any) { console.error('[payment] could not decrypt Razorpay secret:', e.message); row.razorpay_key_secret = '' }
+    }
+    res.json(row)
   } catch (e: any) { res.json({}) }
 })
 
 router.post('/payment', auth, upload.single('payment_qr_code'), async (req: Request, res: Response) => {
   try {
-    const d = req.body
+    const d = { ...req.body }
+    if (d.razorpay_key_secret) {
+      if (encryptionReady()) d.razorpay_key_secret = encryptSecret(d.razorpay_key_secret)
+      else console.warn('[payment] ENCRYPTION_KEY / ENCRYPTION_PQ_PRIVATE_KEY not set: Razorpay secret stored unencrypted')
+    }
     const qrPath = (req as any).file ? `/uploads/settings/${(req as any).file.filename}` : null
     const existing = await query('SELECT id, payment_qr_code FROM payment_settings LIMIT 1')
     if (existing.rows.length) {

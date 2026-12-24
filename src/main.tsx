@@ -1,4 +1,4 @@
-﻿
+
 import React from 'react'
 import ReactDOM from 'react-dom/client'
 import { BrowserRouter } from 'react-router-dom'
@@ -18,8 +18,8 @@ if ('serviceWorker' in navigator) {
   })
 }
 
-// Auto-prompt for push notifications after 3 seconds
-setTimeout(() => {
+// Ask for push permission only after the first user interaction, never on page load
+const askPushOnce = () => {
   if ('Notification' in window && Notification.permission === 'default') {
     const dismissed = localStorage.getItem('chennaidailyfresh_push_dismissed')
     if (!dismissed) {
@@ -43,7 +43,9 @@ setTimeout(() => {
       })
     }
   }
-}, 3000)
+}
+window.addEventListener('pointerdown', askPushOnce, { once: true, passive: true })
+window.addEventListener('keydown', askPushOnce, { once: true })
 
 const rootElement = document.getElementById('root') as HTMLElement
 
