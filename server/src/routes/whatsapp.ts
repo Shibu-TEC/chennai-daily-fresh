@@ -1,4 +1,4 @@
-import { Router, Request, Response } from 'express'
+import express, { Router, Request, Response } from 'express'
 import { query, dualWrite } from '../db'
 import { auth } from '../middleware/auth'
 
@@ -192,7 +192,17 @@ export async function onNewCustomer(user: any): Promise<void> {
 }
 
 // ── Incoming Webhook (Twilio sends messages here) ─────────────────────────────
-router.post('/incoming', async (req: Request, res: Response) => {
+// Twilio webhooks: accept only requests signed with our auth token (the signature covers the form fields)
+function twilioSignatureValid(req: Request): boolean {
+  const token = process.env.TWILIO_AUTH_TOKEN
+  const sig = req.headers['x-twilio-signature']
+  if (!token || typeof sig !== 'string') return false
+  const url = `https://${req.headers.host}${req.originalUrl}`
+  return require('twilio').validateRequest(token, sig, url, req.body || {})
+}
+
+router.post('/incoming', express.urlencoded({ extended: false }), async (req: Request, res: Response) => {
+  if (!twilioSignatureValid(req)) return res.status(403).json({ error: 'Invalid signature' })
   try {
     const { From, Body, ProfileName, MessageSid } = req.body
     const phone = (From || '').replace('whatsapp:', '')
@@ -229,7 +239,8 @@ router.post('/incoming', async (req: Request, res: Response) => {
 })
 
 // ── Status Callback ───────────────────────────────────────────────────────────
-router.post('/status', async (req: Request, res: Response) => {
+router.post('/status', express.urlencoded({ extended: false }), async (req: Request, res: Response) => {
+  if (!twilioSignatureValid(req)) return res.status(403).json({ error: 'Invalid signature' })
   try {
     const { MessageSid, MessageStatus, To } = req.body
     console.log(`[WhatsApp Status] ${MessageSid}: ${MessageStatus} → ${To}`)
