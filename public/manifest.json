@@ -1,37 +1,54 @@
 {
-  "name": "Chennai Daily Fresh",
-  "short_name": "Chennai Fresh",
-  "description": "Fresh Vegetables, Fruits, Leafy Greens & Herbs delivered fast in Chennai",
-  "start_url": "/",
-  "display": "standalone",
-  "background_color": "#ffffff",
-  "theme_color": "#4A0080",
-  "orientation": "any",
-  "icons": [
-    {
-      "src": "/images/app-icon-192.png",
-      "sizes": "192x192",
-      "type": "image/png",
-      "purpose": "any"
-    },
-    {
-      "src": "/images/app-icon-512.png",
-      "sizes": "512x512",
-      "type": "image/png",
-      "purpose": "any"
-    },
-    {
-      "src": "/images/app-icon-maskable-512.png",
-      "sizes": "512x512",
-      "type": "image/png",
-      "purpose": "maskable"
-    }
-  ],
-  "categories": ["shopping", "food"],
-  "shortcuts": [
-    { "name": "POS Billing Terminal", "short_name": "POS", "url": "/pos", "description": "Open offline-ready POS billing" },
-    { "name": "Shop Fresh Produce", "short_name": "Shop", "url": "/", "description": "Browse fresh vegetables & fruits" },
-    { "name": "My Orders", "short_name": "Orders", "url": "/orders", "description": "View your orders" },
-    { "name": "My Account", "short_name": "Account", "url": "/account", "description": "Your account" }
-  ]
+    "name":  "Chennai Daily Fresh",
+    "short_name":  "Chennai Fresh",
+    "description":  "Fresh Vegetables, Fruits, Leafy Greens \u0026 Herbs delivered fast in Chennai",
+    "start_url":  "/",
+    "display":  "standalone",
+    "background_color":  "#ffffff",
+    "theme_color":  "#4A0080",
+    "orientation":  "any",
+    "icons":  [
+                  {
+                      "src":  "/images/app-icon-192.png",
+                      "sizes":  "192x192",
+                      "type":  "image/png",
+                      "purpose":  "any maskable"
+                  },
+                  {
+                      "src":  "/images/app-icon-512.png",
+                      "sizes":  "512x512",
+                      "type":  "image/png",
+                      "purpose":  "any maskable"
+                  }
+              ],
+    "categories":  [
+                       "shopping",
+                       "food"
+                   ],
+    "shortcuts":  [
+                      {
+                          "name":  "POS Billing Terminal",
+                          "short_name":  "POS",
+                          "url":  "/pos",
+                          "description":  "Open offline-ready POS billing"
+                      },
+                      {
+                          "name":  "Shop Fresh Produce",
+                          "short_name":  "Shop",
+                          "url":  "/",
+                          "description":  "Browse fresh vegetables \u0026 fruits"
+                      },
+                      {
+                          "name":  "My Orders",
+                          "short_name":  "Orders",
+                          "url":  "/orders",
+                          "description":  "View your orders"
+                      },
+                      {
+                          "name":  "My Account",
+                          "short_name":  "Account",
+                          "url":  "/account",
+                          "description":  "Your account"
+                      }
+                  ]
 }

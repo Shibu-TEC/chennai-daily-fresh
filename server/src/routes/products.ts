@@ -236,6 +236,34 @@ function nameToImageFile(name: string): string {
   return key.replace(/\s+/g, '_') + '.webp'
 }
 
+// ── Search helpers: each word must match; related words count; close spellings are offered when nothing matches ──
+const SEARCH_RELATED: Record<string, string[]> = {
+  mutton: ['goat', 'lamb'], goat: ['mutton'], lamb: ['mutton'],
+  chicken: ['broiler', 'hen'], broiler: ['chicken'], hen: ['chicken'],
+}
+function searchWords(q: string): string[] {
+  return q.toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(w => w.length >= 2)
+}
+function editDistance(a: string, b: string): number {
+  const dp: number[][] = Array.from({ length: a.length + 1 }, (_, i) => [i, ...new Array(b.length).fill(0)])
+  for (let j = 1; j <= b.length; j++) dp[0][j] = j
+  for (let i = 1; i <= a.length; i++)
+    for (let j = 1; j <= b.length; j++)
+      dp[i][j] = Math.min(dp[i - 1][j] + 1, dp[i][j - 1] + 1, dp[i - 1][j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1))
+  return dp[a.length][b.length]
+}
+function withImage(rows: any[]) {
+  // Build image_url: prefer DB-stored path (from upload), fall back to IMAGE_MAP / name-derived
+  return rows.map((p: any) => {
+    const dbPath = p.db_image_path || p.image_url
+    const filename = IMAGE_MAP[
+      p.name.toLowerCase().replace(/[^a-z0-9\s]/g, ' ').replace(/\s+/g, ' ').trim()
+    ] || nameToImageFile(p.name)
+    const image_url = dbPath || `/uploads/products/${filename}`
+    return { ...p, image_url }
+  })
+}
+
 // GET /api/products — public, joins product_images
 router.get('/', async (req: Request, res: Response) => {
   try {
@@ -251,9 +279,15 @@ router.get('/', async (req: Request, res: Response) => {
       LEFT JOIN product_images pi ON pi.product_id = p.id AND pi.is_primary = true
       WHERE p.is_active = true`
     const params: any[] = []
-    if (search) {
-      params.push(`%${search}%`)
-      sql += ` AND (p.name ILIKE $${params.length} OR p.name_tamil ILIKE $${params.length})`
+    const words = search ? searchWords(String(search)) : []
+    for (const w of words) {
+      const options = [w, ...(SEARCH_RELATED[w] || [])]
+      const ors: string[] = []
+      for (const o of options) {
+        params.push(`%${o}%`)
+        ors.push(`p.name ILIKE $${params.length}`, `p.name_tamil ILIKE $${params.length}`, `c.name ILIKE $${params.length}`)
+      }
+      sql += ` AND (${ors.join(' OR ')})`
     }
     if (categoryFilter) {
       params.push(categoryFilter)
@@ -265,17 +299,30 @@ router.get('/', async (req: Request, res: Response) => {
     params.push(page_size, offset)
     const { rows } = await query(sql, params)
 
-    // Build image_url: prefer DB-stored path (from upload), fall back to IMAGE_MAP / name-derived
-    const results = rows.map((p: any) => {
-      const dbPath = p.db_image_path || p.image_url
-      const filename = IMAGE_MAP[
-        p.name.toLowerCase().replace(/[^a-z0-9\s]/g, ' ').replace(/\s+/g, ' ').trim()
-      ] || nameToImageFile(p.name)
-      const image_url = dbPath || `/uploads/products/${filename}`
-      return { ...p, image_url }
-    })
+    if (rows.length > 0 || words.length === 0 || categoryFilter || low_stock === 'true' || featured === 'true') {
+      return res.json({ results: withImage(rows) })
+    }
 
-    res.json({ results })
+    // Nothing matched: offer close spellings (e.g. "mutan" -> "Mutton") from the active catalogue
+    const all = (await query(`
+      SELECT p.*, c.name AS category_name, pi.image_url AS db_image_path
+      FROM products p
+      LEFT JOIN categories c ON c.id = p.category_id
+      LEFT JOIN product_images pi ON pi.product_id = p.id AND pi.is_primary = true
+      WHERE p.is_active = true`, [])).rows
+    const scored = all.map((p: any) => {
+      const tokens = `${p.name} ${p.category_name || ''}`.toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(Boolean)
+      let best = Infinity
+      for (const w of words.flatMap(x => [x, ...(SEARCH_RELATED[x] || [])])) {
+        const limit = w.length >= 7 ? 3 : w.length >= 5 ? 2 : 1
+        for (const t of tokens) {
+          const d = editDistance(w, t)
+          if (d <= limit && d < best) best = d
+        }
+      }
+      return { p, best }
+    }).filter(x => x.best < Infinity).sort((a, b) => a.best - b.best).slice(0, 12).map(x => x.p)
+    res.json({ results: withImage(scored), fuzzy: scored.length > 0 })
   } catch (e: any) { res.status(500).json({ error: e.message }) }
 })
 

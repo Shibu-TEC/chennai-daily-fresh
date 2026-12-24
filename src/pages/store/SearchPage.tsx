@@ -66,6 +66,7 @@ export default function SearchPage() {
   const [results, setResults] = useState<any[]>([])
   const [loading, setLoading] = useState(false)
   const [searched, setSearched] = useState(false)
+  const [fuzzy, setFuzzy] = useState(false)
   const navigate = useNavigate()
 
   useEffect(() => {
@@ -83,8 +84,10 @@ export default function SearchPage() {
     try {
       const data = await api.get(`/products?search=${encodeURIComponent(q)}&page_size=50`)
       setResults(data.data.results || [])
+      setFuzzy(!!data.data.fuzzy)
     } catch {
       setResults([])
+      setFuzzy(false)
     }
     setLoading(false)
   }
@@ -150,7 +153,7 @@ export default function SearchPage() {
           </div>
         ) : (
           <>
-            <p className="text-xs text-gray-400 mb-3">{results.length} products found for "{searchParams.get('q')}"</p>
+            <p className="text-xs text-gray-400 mb-3">{fuzzy ? `No exact match for "${searchParams.get('q')}". Showing ${results.length} close matches` : `${results.length} products found for "${searchParams.get('q')}"`}</p>
             <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-3">
               {results.map(p => <ProductCard key={p.id} p={p} />)}
             </div>

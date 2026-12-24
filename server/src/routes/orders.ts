@@ -195,7 +195,7 @@ router.patch('/:id', auth, async (req: Request, res: Response) => {
           cancelled:        { title: 'Order Cancelled',    body: `Order #${order.order_number} was cancelled` },
         }
         const msg = pushMessages[status]
-        if (msg) sendPushToUser(String(order.user_id), { ...msg, icon: '/images/village-fresh-meat-logo.jpg', url: '/account', tag: `order-${order.order_number}` }).catch(() => {})
+        if (msg) sendPushToUser(String(order.user_id), { ...msg, icon: '/images/app-icon-192.png', url: '/account', tag: `order-${order.order_number}` }).catch(() => {})
       }
     }
     res.json(order)
@@ -449,9 +449,11 @@ router.post('/', auth, async (req: Request, res: Response) => {
       [(req as any).user.id]
     ).catch(() => {})
 
+    // The login token has no email: read the customer's saved email so the confirmation can be sent
+    const { rows: mailRows } = await query('SELECT email FROM users WHERE id=$1', [(req as any).user.id]).catch(() => ({ rows: [] as any[] }))
     sendOrderEmail(order, items, {      ...(req as any).user,
       first_name: checkout_name || (req as any).user.first_name,
-      email: checkout_email || (req as any).user.email,
+      email: checkout_email || (req as any).user.email || mailRows[0]?.email,
       phone: checkout_phone || (req as any).user.phone,
     }).catch(() => {})
     onOrderConfirmed(order).catch(() => {})
@@ -460,7 +462,7 @@ router.post('/', auth, async (req: Request, res: Response) => {
       sendPushToUser(String((req as any).user.id), {
         title: 'Order Confirmed! 🛒',
         body: `Order #${order.order_number} placed for ₹${order.total_amount}`,
-        icon: '/images/village-fresh-meat-logo.jpg',
+        icon: '/images/app-icon-192.png',
         url: '/account',
         tag: `order-${order.order_number}`,
       }).catch(() => {})
@@ -556,7 +558,7 @@ async function sendOrderEmail(order: any, items: any[], user: any): Promise<void
 
     if (!smtpUser || !smtpPass) return
 
-    const ALLOWED_SMTP_HOSTS = ['smtp.gmail.com', 'smtp.office365.com', 'smtp.zoho.com', 'smtp-relay.gmail.com']
+    const ALLOWED_SMTP_HOSTS = ['smtp.gmail.com', 'smtp.office365.com', 'smtp.zoho.com', 'smtp-relay.gmail.com', 'smtp.resend.com']
     if (!ALLOWED_SMTP_HOSTS.includes(smtpHost)) return
 
     const t = nodemailer.createTransport({ host: smtpHost, port: smtpPort, secure: smtpPort === 465, auth: { user: smtpUser, pass: smtpPass } })
@@ -566,9 +568,9 @@ async function sendOrderEmail(order: any, items: any[], user: any): Promise<void
     const paymentLabel = (order.payment_method || 'cod').toUpperCase() === 'COD' ? 'Cash on Delivery' : (order.payment_method || '').toUpperCase()
     const deliveryNote = (order.notes || '').replace('Delivery: ', '').split('|')[0].trim()
 
-    // Random veggie emoji header accent
-    const veggieEmojis = ['🥦', '🥕', '🌽', '🍅', '🥬', '🌿', '🍃', '🌾', '🥑', '🍋']
-    const accent = veggieEmojis[Math.floor(Math.random() * veggieEmojis.length)]
+    // Sender: the real shop address (EMAIL_FROM), not the SMTP login name
+    const fromEmail = (process.env.EMAIL_FROM || '').match(/<([^>]+)>/)?.[1] || (process.env.EMAIL_FROM || '').trim() || smtpUser
+    const logoUrl = 'https://chennaifresh.in/images/app-icon-192.png'
 
     const itemRows = items.map((i: any) => `
       <tr>
@@ -587,9 +589,9 @@ async function sendOrderEmail(order: any, items: any[], user: any): Promise<void
 
     <!-- Header -->
     <div style="background:linear-gradient(135deg,#15803d 0%,#16a34a 50%,#22c55e 100%);padding:36px 24px;text-align:center">
-      <div style="width:64px;height:64px;background:white;border-radius:16px;margin:0 auto 12px;display:flex;align-items:center;justify-content:center;font-size:32px;line-height:64px;text-align:center">${accent}</div>
-      <h1 style="color:white;margin:0;font-size:24px;font-weight:700;letter-spacing:-0.5px">The Village Fresh Meat Shop</h1>
-      <p style="color:#bbf7d0;margin:6px 0 0;font-size:13px">Fresh from nature, delivered to your door</p>
+      <img src="${logoUrl}" width="80" height="80" alt="Chennai Daily Fresh" style="display:block;margin:0 auto 12px;width:80px;height:80px;border-radius:50%;background:#ffffff" />
+      <h1 style="color:white;margin:0;font-size:24px;font-weight:700;letter-spacing:-0.5px">Chennai Daily Fresh</h1>
+      <p style="color:#bbf7d0;margin:6px 0 0;font-size:13px">Fresh vegetables & fruits, delivered fast in Chennai</p>
     </div>
 
     <!-- Success Banner -->
@@ -659,7 +661,7 @@ async function sendOrderEmail(order: any, items: any[], user: any): Promise<void
     // Email to customer
     if (customerEmail) {
       await t.sendMail({
-        from: '"The Village Fresh Meat Shop 🌿" <' + process.env.EMAIL_USER + '>',
+        from: '"Chennai Daily Fresh" <' + fromEmail + '>',
         to: customerEmail,
         subject: `✅ Order Confirmed #${order.order_number} — ₹${order.total_amount}`,
         html: customerHtml,
@@ -669,8 +671,8 @@ async function sendOrderEmail(order: any, items: any[], user: any): Promise<void
     // Email to admin — compact summary
     const adminItemList = items.map((i: any) => `${i.name} ×${i.qty} = ₹${(i.price * i.qty).toFixed(2)}`).join('<br>')
     await t.sendMail({
-      from: '"The Village Fresh Meat Orders" <' + process.env.EMAIL_USER + '>',
-      to: process.env.EMAIL_USER,
+      from: '"Chennai Daily Fresh Orders" <' + fromEmail + '>',
+      to: fromEmail,
       subject: `🛒 New Order #${order.order_number} — ₹${order.total_amount} (${paymentLabel})`,
       html: `
       <div style="font-family:sans-serif;max-width:480px;margin:auto;background:#fff;border:1px solid #e5e7eb;border-radius:12px;overflow:hidden">
