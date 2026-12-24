@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { scrollToTop } from '../../utils/scrollToTop'
 import { Link, useNavigate } from 'react-router-dom'
 import {
   Plus, Minus, ChevronRight, ChevronLeft, Clock, ShieldCheck,
@@ -749,7 +750,7 @@ export default function Home() {
                 <button
                   key={tab}
                   type="button"
-                  onClick={() => setActiveFilter(tab)}
+                  onClick={() => { setActiveFilter(tab); scrollToTop() }}
                   className={`px-3.5 py-1.5 rounded-full text-xs font-bold whitespace-nowrap transition-colors ${
                     activeFilter === tab
                       ? 'bg-zepto-700 text-white shadow-sm'

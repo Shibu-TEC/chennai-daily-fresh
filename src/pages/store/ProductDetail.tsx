@@ -1,4 +1,5 @@
 import { usePageMeta, cleanText } from '../../hooks/usePageMeta'
+import { scrollToTop } from '../../utils/scrollToTop'
 import { useEffect, useState } from 'react'
 import { useParams, useNavigate } from 'react-router-dom'
 import { ArrowLeft, ShoppingCart, Plus, Minus, Leaf, Truck, Shield, Heart } from 'lucide-react'
@@ -256,13 +257,13 @@ export default function ProductDetail() {
         {/* Tabs */}
         <div className="mt-6 flex gap-2">
           <button
-            onClick={() => setTab('description')}
+            onClick={() => { setTab('description'); scrollToTop() }}
             className={`px-4 py-2 rounded-full text-xs font-medium border transition-colors ${tab === 'description' ? 'bg-brand-500 text-white border-brand-500' : 'border-gray-200 text-gray-600 bg-white'}`}
           >
             Description
           </button>
           <button
-            onClick={() => setTab('benefits')}
+            onClick={() => { setTab('benefits'); scrollToTop() }}
             className={`px-4 py-2 rounded-full text-xs font-medium border transition-colors ${tab === 'benefits' ? 'bg-brand-500 text-white border-brand-500' : 'border-gray-200 text-gray-600 bg-white'}`}
           >
             Health Benefits

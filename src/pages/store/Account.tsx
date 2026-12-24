@@ -1,4 +1,5 @@
 import { usePageMeta } from '../../hooks/usePageMeta'
+import { scrollToTop } from '../../utils/scrollToTop'
 import { useState, useEffect } from 'react'
 import { useNavigate, Link } from 'react-router-dom'
 import { User, Package, MapPin, LogOut, Phone, Edit2, Plus, Trash2, MessageCircle, Search as SearchIcon, Truck, X, ChevronRight, Bell, Star, Gift, Copy, Check, Locate } from 'lucide-react'
@@ -220,7 +221,7 @@ export default function Account() {
           {/* Mobile tabs */}
           <div className="grid grid-cols-5 gap-1 bg-gray-100 rounded-xl p-1 md:hidden">
             {tabs.map(t => (
-              <button key={t.id} onClick={() => setTab(t.id)} aria-label={t.label}
+              <button key={t.id} onClick={() => { setTab(t.id); scrollToTop() }} aria-label={t.label}
                 className={`flex flex-col items-center justify-center gap-0.5 py-2 px-1 rounded-lg text-[10px] font-semibold transition-colors ${tab === t.id ? 'bg-white text-brand-600 shadow-sm' : 'text-gray-500 hover:text-gray-700'}`}>
                 <t.icon className="w-4 h-4 flex-shrink-0" />
                 <span className="truncate max-w-full">{t.id === 'sourcing' ? 'Bulk' : t.label}</span>
@@ -230,7 +231,7 @@ export default function Account() {
           {/* Desktop sidebar */}
           <div className="hidden md:block bg-white rounded-2xl border border-gray-100 shadow-sm p-2">
             {tabs.map(t => (
-              <button key={t.id} onClick={() => setTab(t.id)}
+              <button key={t.id} onClick={() => { setTab(t.id); scrollToTop() }}
                 className={`w-full flex items-center gap-3 px-4 py-3 rounded-xl text-sm font-medium transition-colors mb-1 ${tab === t.id ? 'bg-rose-50 text-brand-600 font-semibold' : 'text-gray-600 hover:bg-gray-50'}`}>
                 <t.icon className="w-4 h-4" />
                 {t.label}

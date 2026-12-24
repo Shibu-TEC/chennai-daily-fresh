@@ -1,4 +1,5 @@
 import { usePageMeta } from '../../hooks/usePageMeta'
+import { scrollToTop } from '../../utils/scrollToTop'
 import { useState, useEffect, useRef } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Crown, Check, Truck, Clock, Shield, Star, Milk, Pause, Play, X, CalendarDays, Upload, MapPin, ShoppingBag, Sparkles } from 'lucide-react'
@@ -278,10 +279,10 @@ export default function Subscriptions() {
 
       {/* Tabs */}
       <div className="flex border-b border-gray-100 px-5 gap-4">
-        <button onClick={() => setTab('plans')} className={`pb-3 px-1 text-sm font-semibold border-b-2 transition-all ${tab === 'plans' ? 'border-brand-500 text-brand-600' : 'border-transparent text-gray-400'}`}>
+        <button onClick={() => { setTab('plans'); scrollToTop() }} className={`pb-3 px-1 text-sm font-semibold border-b-2 transition-all ${tab === 'plans' ? 'border-brand-500 text-brand-600' : 'border-transparent text-gray-400'}`}>
           <Crown className="w-4 h-4 inline mr-1" />Premium Plans
         </button>
-        <button onClick={() => setTab('milk')} className={`pb-3 px-1 text-sm font-semibold border-b-2 transition-all ${tab === 'milk' ? 'border-brand-500 text-brand-600' : 'border-transparent text-gray-400'}`}>
+        <button onClick={() => { setTab('milk'); scrollToTop() }} className={`pb-3 px-1 text-sm font-semibold border-b-2 transition-all ${tab === 'milk' ? 'border-brand-500 text-brand-600' : 'border-transparent text-gray-400'}`}>
           <Milk className="w-4 h-4 inline mr-1" />Fresh Produce Box Delivery</button><button onClick={() => navigate('/packages')} className="pb-3 px-1 text-sm font-semibold border-b-2 border-transparent text-gray-500 hover:text-brand-600 transition-all">📦 Package Deals
         </button>
       </div>
