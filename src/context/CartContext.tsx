@@ -2,7 +2,7 @@ import { createContext, useContext, useState, useEffect } from 'react'
 
 interface CartContextType {
   items: any[];
-  addItem: (product: any) => void;
+  addItem: (product: any, qty?: number) => void;
   updateQty: (id: any, qty: number) => void;
   removeItem: (id: any) => void;
   getQty: (id: any) => number;
@@ -46,7 +46,7 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
     }
   }, [items])
 
-  const addItem = (product: any) => {
+  const addItem = (product: any, qty: number = 1) => {
     setItems(prev => {
       const existing = prev.find(i => i.id === product.id)
       if (existing) {
@@ -60,7 +60,7 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
         mrp: product.base_price_value || product.mrp || product.price,
         unit: `${product.display_quantity || ''}${product.display_unit ? ' ' + product.display_unit : product.unit || ''}`.trim(),
         image: product.image_url || product.image || '',
-        qty: product.qty || 1
+        qty: product.qty || qty
       }]
     })
   }

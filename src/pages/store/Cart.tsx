@@ -1,4 +1,4 @@
-﻿import { usePageMeta } from '../../hooks/usePageMeta'
+import { usePageMeta } from '../../hooks/usePageMeta'
 import { useState, useEffect } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { Plus, Minus, Trash2, ShoppingBag, ArrowLeft, Truck, Calendar, ChevronRight, X, CheckCircle, Tag, Locate, MapPin, AlertTriangle } from 'lucide-react'
@@ -369,6 +369,10 @@ export default function Cart() {
     return Object.keys(e).length === 0
   }
 
+  // Cancels an order whose online payment never happened (restores stock; the cart is kept so the customer can retry)
+  const cancelUnpaidOrder = (orderId: any, reason: string) =>
+    fetch(`/api/orders//cancel`, { method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ reason }) }).catch(() => {})
+
   const placeOrder = async () => {
     if (deliveryMode === 'pincode') {
       if (!pincodeResult || pincodeResult.in_range === false) {
@@ -476,19 +480,20 @@ export default function Cart() {
                   method: 'POST', credentials: 'include',
                   headers: { 'Content-Type': 'application/json' },
                   body: JSON.stringify({ ...response, order_id: data.order_id })
-                }).then(r => r.json())
+                }).then(r => r.json()).catch(() => ({ ok: false }))
                 if (verify.ok) {
                   setOrder({ ...data, total: total.toFixed(2) })
                   clearCart(); setStep(2); window.scrollTo(0, 0)
                 } else { alert(verify.error || 'Payment verification failed'); setPlacing(false) }
               },
-              modal: { ondismiss: () => { setPlacing(false) } }
+              modal: { ondismiss: () => { cancelUnpaidOrder(data.order_id, 'Payment window closed'); setPlacing(false) } }
             })
             rzp.open()
             return
           } else {
-            // Razorpay SDK not loaded — fall back to UPI
-            alert('Razorpay not available. Please use UPI payment.')
+            // Online payment could not start: cancel the unpaid order and keep the cart
+            await cancelUnpaidOrder(data.order_id, 'Online payment could not start')
+            alert('Online payment is not available right now. Your order was not placed. Please choose another payment method.')
             setPlacing(false)
             return
           }

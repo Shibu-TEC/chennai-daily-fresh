@@ -297,7 +297,8 @@ export default function AdminProducts() {
                   // Upload directly to gallery
                   const fd = new FormData()
                   for (let i = 0; i < files.length; i++) fd.append('images', files[i])
-                  const res = await fetch(`${BASE}/products/${modal.id}/images`, { method: 'POST', credentials: 'include', body: fd })
+                  const res = await fetch(`${BASE}/products/${modal.id}/images`, { method: 'POST', credentials: 'include', body: fd }).catch(() => null)
+                  if (!res) { alert('Network error: the images were not uploaded. Please try again.'); e.target.value = ''; return }
                   const data = await res.json().catch(() => ({}))
                   if (!res.ok) {
                     alert(data.error || `Image upload failed (${res.status})`)
