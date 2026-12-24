@@ -68,7 +68,10 @@ async function convertToWebp(filePath: string, productName: string, suffix?: str
   const outputPath = path.join(UPLOADS_ROOT, 'products', filename)
   const tempPath = `${outputPath}.${Date.now()}.tmp`
 
-  await sharp(filePath).webp({ quality: 85 }).toFile(tempPath)
+  // Already WebP: keep the original bytes (no re-encode, no quality loss). Other formats are converted.
+  const meta = await sharp(filePath).metadata()
+  if (meta.format === 'webp') fs.copyFileSync(filePath, tempPath)
+  else await sharp(filePath).webp({ quality: 85 }).toFile(tempPath)
   fs.renameSync(tempPath, outputPath)
 
   // Delete original file if different
