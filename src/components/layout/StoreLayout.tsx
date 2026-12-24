@@ -1,4 +1,5 @@
-import { Outlet, Link } from 'react-router-dom'
+import { useLayoutEffect } from 'react'
+import { Outlet, Link, useLocation } from 'react-router-dom'
 import { MessageCircle } from 'lucide-react'
 import StoreHeader from './StoreHeader'
 import StoreBottomNav from './StoreBottomNav'
@@ -7,6 +8,14 @@ import { useCart } from '../../context/CartContext'
 
 export default function StoreLayout() {
   const { totalItems } = useCart()
+  const { pathname, search, hash } = useLocation()
+
+  // Start every page at the top. Also runs when only the query string changes (e.g. /search?q=...),
+  // which the route-level reset does not catch.
+  useLayoutEffect(() => {
+    if (hash) return
+    window.scrollTo({ top: 0, left: 0, behavior: 'instant' as ScrollBehavior })
+  }, [pathname, search, hash])
 
   return (
     <div className="min-h-screen bg-white pb-20 lg:pb-0">

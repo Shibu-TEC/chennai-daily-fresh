@@ -740,11 +740,11 @@ export default function Home() {
 
         {/* 5. Filterable Full Vegetables & Fruits Grid */}
         <section>
-          <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
+          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 mb-4 min-w-0">
             <h2 className="text-lg sm:text-xl font-extrabold text-gray-900 tracking-tight">
               Fresh Vegetables &amp; Fruits
             </h2>
-            <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
+            <div className="flex w-full sm:w-auto sm:max-w-[55%] min-w-0 items-center gap-1.5 overflow-x-auto no-scrollbar pb-1">
               {['All', 'Fresh Vegetables', 'Leafy & Herbs', 'Fresh Fruits', 'Exotic & Salad', 'Cut & Ready'].map((tab) => (
                 <button
                   key={tab}
