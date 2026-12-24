@@ -98,7 +98,8 @@ app.use(cors({
   optionsSuccessStatus: 200,
   maxAge: 3600,
 }))
-app.use(express.json())
+// Backup restore sends a large body; it has its own limit in routes/backup.ts
+app.use((req, res, next) => (req.path === '/api/backup/restore' ? next() : express.json({ limit: '1mb' })(req, res, next)))
 app.use(cookieParser())
 
 // ── License Check ─────────────────────────────────────────────────────────────

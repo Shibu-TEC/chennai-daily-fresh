@@ -1,3 +1,4 @@
+import express from 'express'
 import { Router, Request, Response } from 'express'
 import { query, dualWrite } from '../db'
 import { auth } from '../middleware/auth'
@@ -121,7 +122,7 @@ const TABLE_RESTORE_SCHEMAS: any = {
   billing_bill_items: { cols: ['id','bill_id','product_id','name','qty','price','unit','created_at'], conflict: 'ON CONFLICT DO NOTHING' },
   subscription_plans: { cols: ['id','name','description','price','duration_days','is_active','created_at','updated_at'], conflict: 'ON CONFLICT DO NOTHING' },
   customer_subscriptions: { cols: ['id','customer_id','plan_id','status','start_date','end_date','created_at','updated_at'], conflict: 'ON CONFLICT DO NOTHING' },
-  site_settings: { cols: ['id','key','value','created_at','updated_at'], conflict: 'ON CONFLICT DO NOTHING' },
+  site_settings: { cols: ['id','site_name','tagline','phone','email','address','whatsapp','facebook_url','instagram_url','delivery_charge','free_delivery_above','gst_percentage','maintenance_mode','rewards_enabled','vip_plans_enabled','whatsapp_checkout_enabled','points_per_100','point_value','min_redeem_points','referral_referrer_points','referral_new_user_points'], conflict: 'ON CONFLICT (id) DO NOTHING' },
 }
 
 // Pre-build static SQL for each table
@@ -132,7 +133,7 @@ for (const [tbl, schema] of Object.entries(TABLE_RESTORE_SCHEMAS)) {
   TABLE_RESTORE_SQL[tbl] = 'INSERT INTO "' + tbl + '" (' + quotedCols + ') VALUES (' + placeholders + ') ' + (schema as any).conflict
 }
 
-router.post('/restore', auth, async (req: Request, res: Response) => {
+router.post('/restore', express.json({ limit: '50mb' }), auth, async (req: Request, res: Response) => {
   try {
     if ((req as any).user.role !== 'admin') return res.status(403).json({ error: 'Admin only' })
 

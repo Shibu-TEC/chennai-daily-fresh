@@ -62,3 +62,4 @@ ALTER TABLE categories ADD COLUMN IF NOT EXISTS pos_key VARCHAR(10);
 INSERT INTO site_settings (site_name, delivery_charge, free_delivery_above)
 SELECT 'Chennai Daily Fresh', 40, 500
 WHERE NOT EXISTS (SELECT 1 FROM site_settings);
+
