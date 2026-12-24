@@ -456,7 +456,7 @@ app.listen(PORT, async () => {
       if (fs.existsSync(seedFile)) {
         console.log('[Seed] Local DB empty — loading seed data...')
         const seedSql = fs.readFileSync(seedFile, 'utf8')
-        await local.query(seedSql)
+        await local.exec(seedSql)
         console.log('[Seed] Data loaded ✓')
       }
     }
