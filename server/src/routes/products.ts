@@ -297,9 +297,22 @@ router.get('/:id', async (req: Request, res: Response) => {
 })
 
 // POST /api/products
+// Validates regular price, optional offer price (the price customers pay) and optional discount %
+function parseProductPricing(b: any): { error?: string; offer: number | null; disc: number | null } {
+  const base = Number(b.base_price_value)
+  if (!Number.isFinite(base) || base <= 0) return { error: 'Price must be greater than 0', offer: null, disc: null }
+  const offer = b.offer_price_value === undefined || b.offer_price_value === '' || b.offer_price_value === null ? null : Number(b.offer_price_value)
+  if (offer !== null && (!Number.isFinite(offer) || offer < 0 || offer >= base)) return { error: 'Offer price must be less than the regular price', offer, disc: null }
+  const disc = b.discount_percentage === undefined || b.discount_percentage === '' || b.discount_percentage === null ? null : Number(b.discount_percentage)
+  if (disc !== null && (!Number.isFinite(disc) || disc < 0 || disc >= 100)) return { error: 'Discount must be between 0 and 99', offer, disc }
+  return { offer, disc }
+}
+
 router.post('/', auth, uploadProduct.single('image'), async (req: Request, res: Response) => {
   try {
     const b = req.body
+    const pricing = parseProductPricing(b)
+    if (pricing.error) return res.status(400).json({ error: pricing.error })
     let localImagePath: string | null = null
     
     if ((req as any).file) {
@@ -315,14 +328,14 @@ router.post('/', auth, uploadProduct.single('image'), async (req: Request, res: 
       INSERT INTO products
         (name, name_tamil, description, category_id, base_price_value, base_price_unit,
          display_quantity, display_unit, stock_kg, pos_number, is_active, featured,
-         image_url, image_local_path, cloudinary_public_id, sourced_from)
-      VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$13,NULL,$14)
+         image_url, image_local_path, cloudinary_public_id, sourced_from, offer_price_value, discount_percentage)
+      VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$13,NULL,$14,$15,$16)
       RETURNING *`,
       [b.name, b.name_tamil || null, b.description || '', catId,
        b.base_price_value, b.base_price_unit || 'kg',
        b.display_quantity || null, b.display_unit || 'kg',
        b.stock_kg || 0, posNumber, b.is_active !== 'false', b.featured === 'true',
-       localImagePath, b.sourced_from || null]
+       localImagePath, b.sourced_from || null, pricing.offer, pricing.disc]
     )
     const product = rows[0]
     product.pos_number = (await ensureProductCode(product.id, product.category_id)) ?? product.pos_number
@@ -342,6 +355,8 @@ router.post('/', auth, uploadProduct.single('image'), async (req: Request, res: 
 router.put('/:id', auth, uploadProduct.single('image'), async (req: Request, res: Response) => {
   try {
     const b = req.body
+    const pricing = parseProductPricing(b)
+    if (pricing.error) return res.status(400).json({ error: pricing.error })
     const { id } = req.params
     let localImagePath: string | null = null
     
@@ -379,7 +394,7 @@ router.put('/:id', auth, uploadProduct.single('image'), async (req: Request, res
         display_quantity=$7, display_unit=$8,
         stock_kg=$9, is_active=$10, featured=$11,
         image_url=$12, image_local_path=$12,
-        price=$5, offer_price=$5,
+        price=$5, offer_price=$16, offer_price_value=$16, discount_percentage=$17,
         sourced_from=$13,
         cloudinary_public_id = CASE WHEN $14 THEN NULL ELSE cloudinary_public_id END,
         updated_at=NOW()
@@ -388,7 +403,7 @@ router.put('/:id', auth, uploadProduct.single('image'), async (req: Request, res
        b.base_price_value, b.base_price_unit || 'kg',
        b.display_quantity || null, b.display_unit || 'kg',
        b.stock_kg || 0, b.is_active !== 'false', b.featured === 'true',
-       localImagePath, b.sourced_from || null, !!(req as any).file, id]
+       localImagePath, b.sourced_from || null, !!(req as any).file, id, pricing.offer, pricing.disc]
     )
     if (rows[0]) rows[0].pos_number = (await ensureProductCode(rows[0].id, rows[0].category_id)) ?? rows[0].pos_number
     if ((req as any).file && localImagePath) {

@@ -18,7 +18,7 @@ async function adminGetProducts(search = '') {
 
 const EMPTY = { name: '', name_tamil: '', sourced_from: '', category: '', base_price_value: '',
   base_price_unit: 'kg', display_quantity: '', display_unit: 'kg', stock_kg: '',
-  featured: false, is_active: true, description: '' }
+  featured: false, is_active: true, description: '', offer_price_value: '', discount_percentage: '' }
 
 export default function AdminProducts() {
   const [products, setProducts] = useState<any[]>([])
@@ -62,7 +62,8 @@ export default function AdminProducts() {
       category: p.category_id || '', base_price_value: p.base_price_value || '',
       base_price_unit: p.base_price_unit || 'kg', display_quantity: p.display_quantity || '',
       display_unit: p.display_unit || 'kg', stock_kg: p.stock_kg || '',
-      featured: p.featured || false, is_active: p.is_active !== false, description: p.description || '' })
+      featured: p.featured || false, is_active: p.is_active !== false, description: p.description || '',
+      offer_price_value: p.offer_price_value ?? '', discount_percentage: p.discount_percentage ?? '' })
     setImageFile(null)
     setModal(p)
     // Load gallery
@@ -155,7 +156,7 @@ export default function AdminProducts() {
                         title={p.featured ? 'Remove from Featured' : 'Mark as Featured'}
                         onClick={async () => {
                           const next = !p.featured
-                          await req('PATCH', `/products/${p.id}/featured`, { featured: next })
+                          await fetch(`${BASE}/products/${p.id}/featured`, { method: 'PATCH', credentials: 'include', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ featured: next }) })
                           setProducts(prev => prev.map(x => x.id === p.id ? { ...x, featured: next } : x))
                         }}
                         className={`px-2 py-1 rounded-lg text-xs font-bold transition-colors ${p.featured ? 'bg-amber-50 text-amber-700 border border-amber-200 hover:bg-amber-100' : 'bg-gray-100 text-gray-500 hover:bg-gray-200'}`}
@@ -223,6 +224,14 @@ export default function AdminProducts() {
                 <input type="number" step="0.01" value={form.base_price_value} onChange={(e: any) => f('base_price_value', e.target.value)} required />
               </div>
               <div className="form-group">
+                <label>Offer price (₹)</label>
+                <input type="number" step="0.01" min="0" value={form.offer_price_value} onChange={(e: any) => f('offer_price_value', e.target.value)} placeholder="Blank = no offer" />
+              </div>
+              <div className="form-group">
+                <label>Discount %</label>
+                <input type="number" step="0.01" min="0" max="99" value={form.discount_percentage} onChange={(e: any) => f('discount_percentage', e.target.value)} placeholder="Optional" />
+              </div>
+              <div className="form-group">
                 <label>Unit</label>
                 <select value={form.base_price_unit} onChange={(e: any) => f('base_price_unit', e.target.value)}>
                   {['kg', 'g', 'pcs', 'pack', 'bunch', 'piece', 'l', 'ml'].map(u => <option key={u} value={u}>{u}</option>)}
@@ -284,7 +293,7 @@ export default function AdminProducts() {
                 <input type="file" accept="image/*" multiple onChange={async (e: any) => {
                   const files = e.target.files
                   if (!files?.length) return
-                  if (modal === 'add') { setImageFile(files[0]); return }
+                  if (modal === 'add') { setImageFile(files[0]); if (files.length > 1) alert('Only the first image is used for a new product. Save it, then add more images from Edit.'); return }
                   // Upload directly to gallery
                   const fd = new FormData()
                   for (let i = 0; i < files.length; i++) fd.append('images', files[i])

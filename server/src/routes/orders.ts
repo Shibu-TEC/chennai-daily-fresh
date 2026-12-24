@@ -263,12 +263,13 @@ router.post('/', auth, async (req: Request, res: Response) => {
 
     // Subscription discount is computed on the server from the customer's active plan
     const { rows: [activeSub] } = await query(
-      `SELECT sp.discount_percentage FROM customer_subscriptions cs JOIN subscription_plans sp ON sp.id = cs.plan_id
+      `SELECT sp.discount_percentage, sp.free_delivery FROM customer_subscriptions cs JOIN subscription_plans sp ON sp.id = cs.plan_id
        WHERE cs.customer_id=$1 AND cs.status='active' AND cs.end_date > NOW() LIMIT 1`, [(req as any).user.id]).catch(() => ({ rows: [] as any[] }))
+    const subFreeDelivery = !!activeSub?.free_delivery
     const serverSubDiscount = Math.round(orderSubtotal * (Number(activeSub?.discount_percentage || 0) / 100) * 100) / 100
 
     // Delivery fee
-    const deliveryFee = (freeDelivery || orderSubtotal >= 500) ? 0 : 40
+    const deliveryFee = (freeDelivery || subFreeDelivery || orderSubtotal >= 500) ? 0 : 40
 
     // Server-side loyalty points validation
     let validatedPointsUsed = 0
