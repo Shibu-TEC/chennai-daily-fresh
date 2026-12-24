@@ -31,7 +31,7 @@ router.post('/subscribe', async (req: Request, res: Response) => {
     let userId: any = null
     try {
       const jwt = require('jsonwebtoken')
-      const token = req.headers.authorization?.replace('Bearer ', '')
+      const token = (req as any).cookies?.token || req.headers.authorization?.replace('Bearer ', '')
       if (token) {
         const decoded: any = jwt.verify(token, process.env.JWT_SECRET || 'thevillagefreshmeat-secret')
         userId = decoded.id

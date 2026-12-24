@@ -35,7 +35,7 @@ const askPushOnce = () => {
               const arr = new Uint8Array(raw.length)
               for (let i = 0; i < raw.length; i++) arr[i] = raw.charCodeAt(i)
               const sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: arr })
-              await fetch('/api/push/subscribe', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...sub.toJSON(), app: 'chennaidailyfresh' }) })
+              await fetch('/api/push/subscribe', { method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...sub.toJSON(), app: 'chennaidailyfresh' }) })
             } catch {}
           })
         }
