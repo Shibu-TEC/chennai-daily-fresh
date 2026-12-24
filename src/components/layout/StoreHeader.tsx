@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
+import { Link, useLocation, useNavigate } from 'react-router-dom'
 import {
   Search, ShoppingCart, User, MapPin, ChevronDown, X, Zap,
   Locate, CheckCircle2, AlertTriangle, Loader2
@@ -59,6 +59,9 @@ export default function StoreHeader() {
   const desktopSearchRef = useRef<HTMLInputElement | null>(null)
   const mobileSearchRef = useRef<HTMLInputElement | null>(null)
   const navigate = useNavigate()
+  const { pathname } = useLocation()
+  // Category pages: no shadow under the header, so no grey line across the page
+  const onCategoryPage = pathname === '/categories' || pathname.startsWith('/products/category/')
 
   useEffect(() => {
     const timer = setInterval(() => {
@@ -200,7 +203,7 @@ export default function StoreHeader() {
 
   return (
     <>
-      <header className="sticky top-0 z-50 bg-gradient-to-r from-[#3B007A] via-[#4A0094] to-[#3B007A] text-white shadow-md">
+      <header className={`sticky top-0 z-50 bg-gradient-to-r from-[#3B007A] via-[#4A0094] to-[#3B007A] text-white ${onCategoryPage ? '' : 'shadow-md'}`}>
         <div className="max-w-7xl mx-auto px-4 lg:px-8">
           {/* Desktop Header — Zepto Quick-Commerce Bar */}
           <div className="hidden lg:flex items-center justify-between gap-5 h-[74px]">
