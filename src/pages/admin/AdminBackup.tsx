@@ -1,4 +1,4 @@
-﻿import { useState, useRef } from 'react'
+import { useState, useRef } from 'react'
 import { HardDrive, Download, Upload, Database, Image, FileJson, AlertTriangle, CheckCircle } from 'lucide-react'
 
 export default function AdminBackup() {
@@ -43,17 +43,25 @@ export default function AdminBackup() {
     }
     setRestoring(true); setResult(null)
     try {
-      const text = await file.text()
-      const json = JSON.parse(text)
-      const data = json.data || json // Support both {meta, data} and raw {table: rows} format
-      const res = await fetch('/api/backup/restore', {
-        method: 'POST', credentials: 'include',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ data })
-      })
+      let res: Response
+      if (file.name.toLowerCase().endsWith('.zip')) {
+        // Full backup ZIP: every table plus all pictures
+        const form = new FormData()
+        form.append('file', file)
+        res = await fetch('/api/backup/restore-zip', { method: 'POST', credentials: 'include', body: form })
+      } else {
+        const json = JSON.parse(await file.text())
+        const data = json.data || json // Support both {meta, data} and raw {table: rows} format
+        res = await fetch('/api/backup/restore', {
+          method: 'POST', credentials: 'include',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ data })
+        })
+      }
       const r = await res.json()
       if (r.ok) {
-        setResult({ ok: true, message: `Restored ${r.total_restored} records`, details: r.results })
+        const imgs = r.images_restored != null ? `, ${r.images_restored} pictures` : ''
+        setResult({ ok: true, message: `Restored ${r.total_restored} records${imgs}${r.skipped ? `, ${r.skipped} rows skipped` : ''}`, details: r.results })
       } else {
         setResult({ ok: false, message: r.error || 'Restore failed' })
       }
@@ -136,14 +144,14 @@ export default function AdminBackup() {
               <li>Upload the <code className="bg-amber-100 px-1 rounded">.json</code> file from a previous "Data Only" backup</li>
               <li>Existing records with the same ID/username are <strong>skipped</strong> (not overwritten)</li>
               <li>This restores products, categories, orders, users, collections, etc.</li>
-              <li>Images must be restored separately (copy uploads folder from ZIP backup)</li>
+              <li>The ZIP restores every table and all product, category and banner pictures in one step</li>
             </ul>
           </div>
         </div>
 
         <div>
-          <label className="block text-xs font-semibold text-gray-700 mb-2">Select JSON Backup File</label>
-          <input ref={fileRef} type="file" accept=".json" onChange={handleRestore}
+          <label className="block text-xs font-semibold text-gray-700 mb-2">Select Backup File (.zip with pictures, or .json)</label>
+          <input ref={fileRef} type="file" accept=".zip,.json" onChange={handleRestore}
             className="w-full text-sm text-gray-500 file:mr-3 file:py-2 file:px-4 file:rounded-xl file:border-0 file:bg-orange-50 file:text-orange-700 file:font-semibold file:cursor-pointer hover:file:bg-orange-100" />
         </div>
 

@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react'
-import { Search, Eye, X, Download, FileText, RefreshCw, CloudOff } from 'lucide-react'
+import { Search, Eye, X, Download, FileText, RefreshCw, CloudOff, Pencil, Trash2 } from 'lucide-react'
 
 const LS_OFFLINE_QUEUE = 'vfm_pos_offline_queue'
 
@@ -71,6 +71,95 @@ export default function AdminBilling() {
     const r = await req('POST', `/pos/bills/${id}/return`)
     if (r.ok) { alert('✅ Bill returned. Stock restored.'); load() }
     else alert(r.error || 'Return failed')
+  }
+
+  // ── Edit a saved bill (items, quantities, customer, payment, discount) ──
+  const [editing, setEditing] = useState<any>(null)
+  const [saving, setSaving] = useState(false)
+
+  const openEdit = (b: any) => {
+    const id = b.id
+    setEditing({
+      id,
+      bill_number: b.bill_number,
+      loading: true,
+      items: [],
+      form: {
+        customer_name: b.customer_name || '',
+        customer_phone: b.customer_phone || '',
+        customer_email: b.customer_email || '',
+        payment_method: b.payment_method || 'cash',
+        discount: String(Number(b.discount) || 0),
+        notes: b.notes || '',
+      },
+    })
+    req('GET', `/billing/bills/${id}`)
+      .then((full: any) => {
+        setEditing((prev: any) => prev && prev.id === id ? {
+          ...prev,
+          loading: false,
+          items: (full.items || []).map((i: any) => ({
+            product_id: i.product_id,
+            product_name: i.product_name || `Product #${i.product_id}`,
+            unit: i.unit || 'kg',
+            unit_price: Number(i.unit_price) || 0,
+            quantity: String(i.quantity ?? ''),
+          })),
+        } : prev)
+      })
+      .catch(() => {
+        setEditing((prev: any) => prev && prev.id === id ? { ...prev, loading: false, error: 'Could not load the bill' } : prev)
+      })
+  }
+
+  const setEditField = (key: string, value: string) =>
+    setEditing((prev: any) => ({ ...prev, form: { ...prev.form, [key]: value } }))
+
+  const setEditQty = (idx: number, value: string) =>
+    setEditing((prev: any) => ({ ...prev, items: prev.items.map((it: any, i: number) => i === idx ? { ...it, quantity: value } : it) }))
+
+  const removeEditItem = (idx: number) =>
+    setEditing((prev: any) => ({ ...prev, items: prev.items.filter((_: any, i: number) => i !== idx) }))
+
+  const editSubtotal = editing ? editing.items.reduce((s: number, it: any) => s + (Number(it.unit_price) || 0) * (Number(it.quantity) || 0), 0) : 0
+  const editTotal = editing ? Math.max(editSubtotal - (Number(editing.form.discount) || 0), 0) : 0
+
+  const saveEdit = async () => {
+    if (!editing || saving) return
+    const items = editing.items.map((it: any) => ({
+      product_id: it.product_id,
+      product_name: it.product_name,
+      unit: it.unit,
+      unit_price: it.unit_price,
+      quantity: Number(it.quantity),
+    }))
+    if (!items.length) { alert('A bill needs at least one item. Use Return to cancel the whole bill.'); return }
+    if (items.some((i: any) => !(i.quantity > 0))) { alert('Every quantity must be more than 0.'); return }
+    if (!confirm(`Save changes to bill #${editing.bill_number}? Stock will be adjusted.`)) return
+    setSaving(true)
+    try {
+      const r = await req('PUT', `/pos/bills/${editing.id}`, {
+        customer_name: editing.form.customer_name,
+        customer_phone: editing.form.customer_phone,
+        customer_email: editing.form.customer_email,
+        payment_method: editing.form.payment_method,
+        discount: Number(editing.form.discount) || 0,
+        notes: editing.form.notes,
+        items,
+      })
+      if (r.success) {
+        alert('✅ Bill updated. Stock adjusted.')
+        setEditing(null)
+        setSelected(null)
+        load(search)
+      } else {
+        alert(r.error || 'Could not save changes')
+      }
+    } catch {
+      alert('Could not reach the server. Nothing was changed.')
+    } finally {
+      setSaving(false)
+    }
   }
 
   return (
@@ -198,6 +287,11 @@ export default function AdminBilling() {
                           <Eye className="w-3 h-3" /> View
                         </button>
                         {b.status !== 'returned' && (
+                          <button onClick={() => openEdit(b)} className="flex items-center gap-1 px-2.5 py-1.5 bg-blue-50 text-blue-700 text-xs font-medium rounded-lg hover:bg-blue-100 transition-colors">
+                            <Pencil className="w-3 h-3" /> Edit
+                          </button>
+                        )}
+                        {b.status !== 'returned' && (
                           <button onClick={() => returnBill(b.id, b.bill_number)} className="flex items-center gap-1 px-2.5 py-1.5 bg-red-50 text-red-600 text-xs font-medium rounded-lg hover:bg-red-100 transition-colors">
                             ↩ Return
                           </button>
@@ -282,6 +376,101 @@ export default function AdminBilling() {
           </div>
         </div>
       )}
+      {/* Edit Bill Modal */}
+      {editing && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-sm p-4" onClick={() => !saving && setEditing(null)}>
+          <div className="bg-white rounded-2xl shadow-2xl w-full max-w-lg max-h-[90vh] overflow-y-auto" onClick={(e: any) => e.stopPropagation()}>
+            <div className="flex items-center justify-between px-6 py-4 border-b border-gray-100 sticky top-0 bg-white">
+              <h2 className="font-bold text-lg text-gray-900">Edit bill #{editing.bill_number}</h2>
+              <button onClick={() => setEditing(null)} disabled={saving} className="p-1.5 rounded-lg hover:bg-gray-100 text-gray-400 disabled:opacity-50">
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            {editing.loading ? (
+              <div className="p-10 text-center text-gray-400">Loading...</div>
+            ) : editing.error ? (
+              <div className="p-10 text-center text-red-600 text-sm">{editing.error}</div>
+            ) : (
+              <div className="p-6 space-y-5">
+                {/* Customer + payment */}
+                <div className="grid grid-cols-2 gap-3">
+                  <label className="text-xs font-semibold text-gray-500">Customer name
+                    <input value={editing.form.customer_name} onChange={e => setEditField('customer_name', e.target.value)}
+                      className="mt-1 w-full px-3 py-2 border border-gray-200 rounded-xl text-sm font-normal text-gray-900 focus:ring-2 focus:ring-brand-500 outline-none" />
+                  </label>
+                  <label className="text-xs font-semibold text-gray-500">Phone
+                    <input value={editing.form.customer_phone} onChange={e => setEditField('customer_phone', e.target.value)}
+                      className="mt-1 w-full px-3 py-2 border border-gray-200 rounded-xl text-sm font-normal text-gray-900 focus:ring-2 focus:ring-brand-500 outline-none" />
+                  </label>
+                  <label className="text-xs font-semibold text-gray-500">Payment
+                    <select value={editing.form.payment_method} onChange={e => setEditField('payment_method', e.target.value)}
+                      className="mt-1 w-full px-3 py-2 border border-gray-200 rounded-xl text-sm font-normal text-gray-900 bg-white focus:ring-2 focus:ring-brand-500 outline-none">
+                      <option value="cash">Cash</option>
+                      <option value="upi">UPI</option>
+                      <option value="card">Card</option>
+                    </select>
+                  </label>
+                  <label className="text-xs font-semibold text-gray-500">Discount (₹)
+                    <input type="number" min="0" step="1" value={editing.form.discount} onChange={e => setEditField('discount', e.target.value)}
+                      className="mt-1 w-full px-3 py-2 border border-gray-200 rounded-xl text-sm font-normal text-gray-900 focus:ring-2 focus:ring-brand-500 outline-none" />
+                  </label>
+                </div>
+
+                {/* Items */}
+                <div>
+                  <h3 className="text-sm font-bold text-gray-900 mb-2">Items</h3>
+                  {editing.items.length === 0 ? (
+                    <p className="text-sm text-gray-400 p-3 bg-gray-50 rounded-xl">No items. Add back at least one item or Return the bill.</p>
+                  ) : (
+                    <div className="space-y-2">
+                      {editing.items.map((it: any, idx: number) => (
+                        <div key={idx} className="flex items-center gap-2 p-3 bg-gray-50 rounded-xl">
+                          <div className="flex-1 min-w-0">
+                            <p className="text-sm font-medium truncate">{it.product_name}</p>
+                            <p className="text-[10px] text-gray-400">₹{it.unit_price} / {it.unit}</p>
+                          </div>
+                          <div className="flex items-center gap-1">
+                            <input type="number" min="0" step="0.25" value={it.quantity} onChange={e => setEditQty(idx, e.target.value)}
+                              className="w-20 px-2 py-1.5 border border-gray-200 rounded-lg text-sm text-right focus:ring-2 focus:ring-brand-500 outline-none" />
+                            <span className="text-xs text-gray-500 w-6">{it.unit}</span>
+                          </div>
+                          <span className="text-sm font-bold w-20 text-right">₹{((Number(it.unit_price) || 0) * (Number(it.quantity) || 0)).toFixed(2)}</span>
+                          <button onClick={() => removeEditItem(idx)} title="Remove item" className="p-1.5 rounded-lg text-red-500 hover:bg-red-50">
+                            <Trash2 className="w-4 h-4" />
+                          </button>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+
+                {/* Notes */}
+                <label className="block text-xs font-semibold text-gray-500">Notes
+                  <input value={editing.form.notes} onChange={e => setEditField('notes', e.target.value)}
+                    className="mt-1 w-full px-3 py-2 border border-gray-200 rounded-xl text-sm font-normal text-gray-900 focus:ring-2 focus:ring-brand-500 outline-none" />
+                </label>
+
+                {/* Totals */}
+                <div className="bg-rose-50 rounded-xl p-4 space-y-2">
+                  <div className="flex justify-between text-sm"><span className="text-gray-600">Subtotal</span><span>₹{editSubtotal.toFixed(2)}</span></div>
+                  <div className="flex justify-between text-base font-bold border-t border-rose-200 pt-2">
+                    <span>Total</span><span className="text-brand-600">₹{editTotal.toFixed(2)}</span>
+                  </div>
+                </div>
+
+                <div className="flex justify-end gap-2">
+                  <button onClick={() => setEditing(null)} disabled={saving} className="px-4 py-2 rounded-xl text-sm font-medium text-gray-600 hover:bg-gray-100 disabled:opacity-50">Cancel</button>
+                  <button onClick={saveEdit} disabled={saving || editing.items.length === 0} className="px-4 py-2 rounded-xl text-sm font-bold bg-brand-600 text-white hover:bg-brand-700 disabled:opacity-50">
+                    {saving ? 'Saving…' : 'Save changes'}
+                  </button>
+                </div>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
     </div>
   )
 }

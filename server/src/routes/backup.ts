@@ -4,6 +4,23 @@ import { query, dualWrite } from '../db'
 import { auth } from '../middleware/auth'
 import path from 'path'
 import fs from 'fs'
+import multer from 'multer'
+import { fetchAllTables, restoreTables, restoreUploads, readDatabaseFromZip } from '../services/backupService'
+// eslint-disable-next-line @typescript-eslint/no-var-requires
+const AdmZip = require('adm-zip')
+
+// File-name stamp in India time, e.g. 2026-12-26_14-05-09
+function istStamp(): string {
+  const parts = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Asia/Kolkata', year: 'numeric', month: '2-digit', day: '2-digit',
+    hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23',
+  }).formatToParts(new Date())
+  const p = (t: string) => parts.find((x) => x.type === t)?.value ?? '00'
+  return `${p('year')}-${p('month')}-${p('day')}_${p('hour')}-${p('minute')}-${p('second')}`
+}
+
+// Backup ZIPs are read in memory; up to 1 GB
+const backupUpload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 1024 * 1024 * 1024 } })
 // eslint-disable-next-line @typescript-eslint/no-var-requires
 const archiverLib = require('archiver')
 const archiver: typeof archiverLib = archiverLib.default || archiverLib
@@ -28,20 +45,12 @@ router.get('/download', auth, async (req: Request, res: Response) => {
   try {
     if ((req as any).user.role !== 'admin') return res.status(403).json({ error: 'Admin only' })
 
-    const data: any = {}
-    for (const table of ALLOWED_TABLES) {
-      try {
-        const { rows } = await query('SELECT * FROM "' + table + '"')
-        data[table] = rows
-      } catch (e: any) {
-        // Table might not exist, skip
-        data[table] = []
-      }
-    }
+    // Every table in the database, same as the hourly backup
+    const data: any = await fetchAllTables()
 
     // Create ZIP
     res.setHeader('Content-Type', 'application/zip')
-    res.setHeader('Content-Disposition', 'attachment; filename=thevillagefreshmeat_backup_' + new Date().toISOString().split('T')[0] + '.zip')
+    res.setHeader('Content-Disposition', 'attachment; filename=chennaidailyfresh_backup_' + istStamp() + '.zip')
 
     const archive = archiver('zip', { zlib: { level: 5 } })
     archive.on('error', (err: any) => { throw err })
@@ -82,15 +91,8 @@ router.get('/data-only', auth, async (req: Request, res: Response) => {
   try {
     if ((req as any).user.role !== 'admin') return res.status(403).json({ error: 'Admin only' })
 
-    const data: any = {}
-    for (const table of ALLOWED_TABLES) {
-      try {
-        const { rows } = await query('SELECT * FROM "' + table + '"')
-        data[table] = rows
-      } catch (e: any) {
-        data[table] = []
-      }
-    }
+    // Every table in the database, same as the hourly backup
+    const data: any = await fetchAllTables()
 
     const backup = {
       meta: {
@@ -102,7 +104,7 @@ router.get('/data-only', auth, async (req: Request, res: Response) => {
     }
 
     res.setHeader('Content-Type', 'application/json')
-    res.setHeader('Content-Disposition', 'attachment; filename=thevillagefreshmeat_data_' + new Date().toISOString().split('T')[0] + '.json')
+    res.setHeader('Content-Disposition', 'attachment; filename=chennaidailyfresh_data_' + istStamp() + '.json')
     res.json(backup)
   } catch (e: any) { res.status(500).json({ error: e.message }) }
 })
@@ -122,7 +124,7 @@ const TABLE_RESTORE_SCHEMAS: any = {
   billing_bill_items: { cols: ['id','bill_id','product_id','name','qty','price','unit','created_at'], conflict: 'ON CONFLICT DO NOTHING' },
   subscription_plans: { cols: ['id','name','description','price','duration_days','is_active','created_at','updated_at'], conflict: 'ON CONFLICT DO NOTHING' },
   customer_subscriptions: { cols: ['id','customer_id','plan_id','status','start_date','end_date','created_at','updated_at'], conflict: 'ON CONFLICT DO NOTHING' },
-  site_settings: { cols: ['id','site_name','tagline','phone','email','address','whatsapp','facebook_url','instagram_url','delivery_charge','free_delivery_above','gst_percentage','maintenance_mode','rewards_enabled','vip_plans_enabled','whatsapp_checkout_enabled','points_per_100','point_value','min_redeem_points','referral_referrer_points','referral_new_user_points'], conflict: 'ON CONFLICT (id) DO NOTHING' },
+  site_settings: { cols: ['id','site_name','tagline','phone','email','address','whatsapp','facebook_url','instagram_url','delivery_charge','free_delivery_above','gst_percentage','maintenance_mode','rewards_enabled','vip_plans_enabled','whatsapp_checkout_enabled'], conflict: 'ON CONFLICT (id) DO NOTHING' },
 }
 
 // Pre-build static SQL for each table
@@ -140,42 +142,25 @@ router.post('/restore', express.json({ limit: '50mb' }), auth, async (req: Reque
     const { data } = req.body
     if (!data) return res.status(400).json({ error: 'No data provided. Upload the JSON backup file.' })
 
-    const results: any = {}
-    const restoreOrder = [
-      'categories', 'products', 'skus', 'collections', 'collection_products',
-      'users', 'orders', 'order_items', 'billing_bills', 'billing_bill_items',
-      'subscription_plans', 'customer_subscriptions', 'site_settings'
-    ]
+    // Every table in the backup, not just a fixed list
+    const out = await restoreTables(data)
+    res.json({ ok: true, message: 'Restore completed', ...out })
+  } catch (e: any) { res.status(500).json({ error: e.message }) }
+})
 
-    for (const table of restoreOrder) {
-      if (!isAllowedTable(table)) continue
-      const schema = TABLE_RESTORE_SCHEMAS[table]
-      const sql = TABLE_RESTORE_SQL[table]
-      if (!schema || !sql) continue
+// POST /api/backup/restore-zip — Restore a full backup ZIP: all tables AND all pictures (uploads/)
+router.post('/restore-zip', auth, backupUpload.single('file'), async (req: Request, res: Response) => {
+  try {
+    if ((req as any).user.role !== 'admin') return res.status(403).json({ error: 'Admin only' })
+    if (!req.file) return res.status(400).json({ error: 'Upload the backup .zip file.' })
 
-      const rows = data[table]
-      if (!rows || !rows.length) { results[table] = 0; continue }
+    const zip = new AdmZip(req.file.buffer)
+    const data = readDatabaseFromZip(zip)
+    if (!data) return res.status(400).json({ error: 'This ZIP has no database.json. Use a backup ZIP from this site.' })
 
-      let restored = 0
-      for (const row of rows) {
-        try {
-          // Map row data to the pre-defined column order
-          const vals = schema.cols.map((c: string) => row[c] !== undefined ? row[c] : null)
-          await dualWrite(sql, vals)
-          restored++
-        } catch (e: any) {
-          // Skip rows that fail (duplicates, FK issues)
-        }
-      }
-      results[table] = restored
-    }
-
-    res.json({
-      ok: true,
-      message: 'Restore completed',
-      results,
-      total_restored: Object.values(results).reduce((s: number, v: any) => s + v, 0)
-    })
+    const tables = await restoreTables(data)
+    const images = restoreUploads(zip)
+    res.json({ ok: true, message: 'Restore completed', images_restored: images, ...tables })
   } catch (e: any) { res.status(500).json({ error: e.message }) }
 })
 
