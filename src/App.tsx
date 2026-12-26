@@ -1,5 +1,5 @@
-﻿import { Routes, Route, Navigate } from 'react-router-dom'
-import { lazy, Suspense, useState, useEffect } from 'react'
+﻿import { Routes, Route, Navigate, useLocation } from 'react-router-dom'
+import { lazy, Suspense, useState, useEffect, useLayoutEffect } from 'react'
 import { useSEO } from './hooks/useSEO'
 import StoreLayout from './components/layout/StoreLayout'
 import Layout from './components/layout/Layout'
@@ -107,10 +107,29 @@ function CommunityRedirect() {
   return <div className="flex items-center justify-center min-h-screen text-gray-500">{status}</div>
 }
 
+function ScrollToTop() {
+  const { pathname, hash } = useLocation()
+
+  useLayoutEffect(() => {
+    if (hash) {
+      const target = document.getElementById(hash.slice(1))
+      if (target) {
+        target.scrollIntoView()
+        return
+      }
+    }
+    window.scrollTo({ top: 0, left: 0, behavior: 'instant' })
+  }, [pathname, hash])
+
+  return null
+}
+
 export default function App() {
   useSEO()
   return (
-    <Routes>
+    <>
+      <ScrollToTop />
+      <Routes>
       {/* Storefront */}
       <Route element={<StoreLayout />}>
         <Route path="/" element={<Home />} />
@@ -190,6 +209,7 @@ export default function App() {
       </Route>
 
       <Route path="*" element={<Navigate to="/" replace />} />
-    </Routes>
+      </Routes>
+    </>
   )
 }
