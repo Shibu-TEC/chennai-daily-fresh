@@ -18,6 +18,7 @@ import OrderDetail from './pages/store/OrderDetail'
 import LegalPage from './pages/store/LegalPage'
 import Subscriptions from './pages/store/Subscriptions'
 import PackagesPage from './pages/store/PackagesPage'
+import TrackOrder from './pages/store/TrackOrder'
 
 // Lazy load admin pages
 const AdminDashboard = lazy(() => import('./pages/admin/AdminDashboard'))
@@ -63,6 +64,8 @@ const AdminMilkSubscriptions = lazy(() => import('./pages/admin/AdminMilkSubscri
 const AdminReviews = lazy(() => import('./pages/admin/AdminReviews'))
 const AdminLoyalty = lazy(() => import('./pages/admin/AdminLoyalty'))
 const AdminReferrals = lazy(() => import('./pages/admin/AdminReferrals'))
+const AdminLiveDelivery = lazy(() => import('./pages/admin/AdminLiveDelivery'))
+const RiderPage = lazy(() => import('./pages/rider/RiderPage'))
 
 
 const Loading = () => (
@@ -153,6 +156,9 @@ export default function App() {
 
       {/* Auth */}
       <Route path="/login" element={<Login />} />
+      <Route path="/track" element={<TrackOrder />} />
+      <Route path="/track/:code" element={<TrackOrder />} />
+      <Route path="/rider" element={<Suspense fallback={<Loading />}><RiderPage /></Suspense>} />
 
       {/* Standalone POS Terminal */}
       <Route path="/pos" element={<Suspense fallback={<Loading />}><AdminPOS /></Suspense>} />
@@ -183,6 +189,7 @@ export default function App() {
         <Route path="billing" element={<Suspense fallback={<Loading />}><AdminBilling /></Suspense>} />
         <Route path="backup" element={<Suspense fallback={<Loading />}><AdminBackup /></Suspense>} />
         <Route path="delivery" element={<Suspense fallback={<Loading />}><AdminDeliverySettings /></Suspense>} />
+        <Route path="live-delivery" element={<Suspense fallback={<Loading />}><AdminLiveDelivery /></Suspense>} />
         <Route path="chat-settings" element={<Suspense fallback={<Loading />}><AdminChatSettings /></Suspense>} />
         <Route path="support-chats" element={<Suspense fallback={<Loading />}><AdminSupportChats /></Suspense>} />
         <Route path="sourcing" element={<Suspense fallback={<Loading />}><AdminSourcingRequests /></Suspense>} />

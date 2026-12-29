@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
-import { LayoutDashboard, TrendingUp, BarChart3, FileSpreadsheet, UserCheck, Leaf, FolderTree, Tag, Boxes, Image, Sparkles, Star, Gift, Coins, Upload, ShoppingCart, Calculator, Ticket, CreditCard, Truck, Users, UserCog, CalendarClock, Repeat, ClipboardList, MessageSquare, Trophy, Share2, Sprout, Headphones, Mail, MessageCircle, Settings, Search, Quote, FileText, Shield, LogOut, ExternalLink, Menu, X, Zap } from 'lucide-react'
+import { LayoutDashboard, TrendingUp, BarChart3, FileSpreadsheet, UserCheck, Leaf, FolderTree, Tag, Boxes, Image, Sparkles, Star, Gift, Coins, Upload, ShoppingCart, Calculator, Ticket, CreditCard, Truck, Users, UserCog, CalendarClock, Repeat, ClipboardList, MessageSquare, Trophy, Share2, Sprout, Headphones, Mail, MessageCircle, Settings, Search, Quote, FileText, Shield, LogOut, ExternalLink, Menu, X, Zap, MapPin } from 'lucide-react'
 import { useAuth } from '../../context/AuthContext'
 
 const NAV = [
@@ -38,6 +38,7 @@ const NAV = [
       { to: '/admin/promo-codes', icon: Ticket, label: 'Promo Codes' },
       { to: '/admin/payment-settings', icon: CreditCard, label: 'Payment Settings' },
       { to: '/admin/delivery', icon: Truck, label: 'Delivery Tracking' },
+  { to: '/admin/live-delivery', icon: MapPin, label: 'Live Deliveries' },
     ],
   },
   {

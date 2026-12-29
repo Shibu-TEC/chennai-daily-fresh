@@ -28,7 +28,7 @@ export default function Login() {
   // If already logged in, redirect
   useEffect(() => {
     if (user) {
-      navigate(user.role === 'admin' ? '/admin' : '/')
+      navigate(user.role === 'admin' ? '/admin' : user.role === 'rider' ? '/rider' : '/')
     }
   }, [user, navigate])
 

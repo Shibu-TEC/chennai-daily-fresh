@@ -36,7 +36,7 @@ app.use(helmet({
       styleSrc: ["'self'", "'unsafe-inline'", "https://fonts.googleapis.com", "https://accounts.google.com"],
       imgSrc: ["'self'", "data:", "https:", "blob:"],
       fontSrc: ["'self'", "data:", "https://fonts.gstatic.com"],
-      connectSrc: ["'self'", "https://chennaifresh.in", "https://www.chennaifresh.in", "wss://chennaifresh.in", "https://thevillagefreshmeat.in", "wss://thevillagefreshmeat.in", "https://accounts.google.com", "https://oauth2.googleapis.com", "https://nominatim.openstreetmap.org"],
+      connectSrc: ["'self'", "https://chennaifresh.in", "https://www.chennaifresh.in", "wss://chennaifresh.in", "https://thevillagefreshmeat.in", "wss://thevillagefreshmeat.in", "https://accounts.google.com", "https://oauth2.googleapis.com", "https://nominatim.openstreetmap.org", "https://router.project-osrm.org"],
       frameSrc: ["'self'", "https://accounts.google.com"],
       frameAncestors: ["'self'"],
       objectSrc: ["'none'"],
@@ -160,6 +160,7 @@ import communityRoutes from './routes/community'
 import collectionsRoutes from './routes/collections'
 import backupRoutes from './routes/backup'
 import deliveryRoutes from './routes/delivery'
+import trackingRoutes from './routes/tracking'
 import whatsappRoutes from './routes/whatsapp'
 import { loadTemplateSIDs } from './routes/whatsapp'
 import pushRoutes from './routes/push'
@@ -191,6 +192,7 @@ app.use('/api/community',     communityRoutes)      // Community posts moderatio
 app.use('/api/collections',   collectionsRoutes)    // community collections
 app.use('/api/backup',        backupRoutes)         // backup & restore
 app.use('/api/delivery',      deliveryRoutes)       // delivery schedule
+app.use('/api/tracking',      trackingRoutes)       // live delivery tracking: customer, rider, admin board
 app.use('/api/whatsapp',      whatsappRoutes)       // WhatsApp webhooks & messages
 app.use('/api/push',          pushRoutes)           // PWA push notifications
 app.use('/api/subscriptions', subscriptionsRoutes)  // Premium plans & milk subscriptions

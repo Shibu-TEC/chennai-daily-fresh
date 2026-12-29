@@ -124,6 +124,17 @@ export default function OrderDetail() {
 
         {/* Left column */}
         <div className="space-y-4">
+        {/* Live tracking link (once the order is confirmed) */}
+        {['confirmed', 'shipped', 'out_for_delivery', 'delivered'].includes(order.status) && (
+          <Link
+            to={`/track/${order.order_number}?phone=${String(order.customer_phone || '').replace(/\D/g, '')}`}
+            className="flex items-center justify-between rounded-2xl border border-sky-200 bg-sky-50 px-4 py-3 text-sm font-extrabold text-sky-800"
+          >
+            <span>{order.status === 'out_for_delivery' ? 'Track your rider live' : 'Track this order'}</span>
+            <span aria-hidden>→</span>
+          </Link>
+        )}
+
         {/* Progress tracker (not cancelled) */}
         {order.status !== 'cancelled' && stepIdx >= 0 && (
           <div className="bg-white rounded-2xl border border-gray-100 p-4 overflow-hidden">
