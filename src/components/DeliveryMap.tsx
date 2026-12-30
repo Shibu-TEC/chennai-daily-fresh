@@ -101,6 +101,7 @@ export default function DeliveryMap({ markers, lines = [], roadRoute = null, fit
     map.getContainer().classList.add('dm-muted')
     L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
       maxZoom: 19,
+      referrerPolicy: 'strict-origin-when-cross-origin',
       attribution: '&copy; OpenStreetMap contributors',
     }).addTo(map)
     layerRef.current = L.layerGroup().addTo(map)
