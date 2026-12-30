@@ -164,6 +164,8 @@ import trackingRoutes from './routes/tracking'
 import whatsappRoutes from './routes/whatsapp'
 import { loadTemplateSIDs } from './routes/whatsapp'
 import pushRoutes from './routes/push'
+import fcmRoutes from './routes/fcm'
+import orderChatRoutes from './routes/orderchat'
 import subscriptionsRoutes from './routes/subscriptions'
 import paymentsRoutes from './routes/payments'
 import reviewsRoutes from './routes/reviews'
@@ -195,6 +197,8 @@ app.use('/api/delivery',      deliveryRoutes)       // delivery schedule
 app.use('/api/tracking',      trackingRoutes)       // live delivery tracking: customer, rider, admin board
 app.use('/api/whatsapp',      whatsappRoutes)       // WhatsApp webhooks & messages
 app.use('/api/push',          pushRoutes)           // PWA push notifications
+app.use('/api/fcm',           fcmRoutes)            // Firebase Cloud Messaging device tokens (Flutter app)
+app.use('/api/order-chat',    orderChatRoutes)      // customer <-> rider chat per order; admin <-> rider messages
 app.use('/api/subscriptions', subscriptionsRoutes)  // Premium plans & milk subscriptions
 app.use('/api/payments',      paymentsRoutes)       // Razorpay payment gateway
 app.use('/api/reviews',       reviewsRoutes)        // Product reviews

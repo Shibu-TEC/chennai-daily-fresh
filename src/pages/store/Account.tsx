@@ -4,17 +4,9 @@ import { useState, useEffect } from 'react'
 import { useNavigate, Link } from 'react-router-dom'
 import { User, Package, MapPin, LogOut, Phone, Edit2, Plus, Trash2, MessageCircle, Search as SearchIcon, Truck, X, ChevronRight, Bell, Star, Gift, Copy, Check, Locate } from 'lucide-react'
 import { useAuth } from '../../context/AuthContext'
+import { enableFcmPush, disableFcmPush } from '../../lib/fcm'
 
 // €€ Push Notification Toggle €€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€
-function urlBase64ToUint8Array(base64String: string) {
-  const padding = '='.repeat((4 - (base64String.length % 4)) % 4)
-  const base64 = (base64String + padding).replace(/-/g, '+').replace(/_/g, '/')
-  const rawData = window.atob(base64)
-  const outputArray = new Uint8Array(rawData.length)
-  for (let i = 0; i < rawData.length; ++i) outputArray[i] = rawData.charCodeAt(i)
-  return outputArray
-}
-
 function PushNotificationToggle() {
   const [status, setStatus] = useState('default')
   const [subscribed, setSubscribed] = useState(false)
@@ -32,24 +24,15 @@ function PushNotificationToggle() {
       const perm = await Notification.requestPermission()
       setStatus(perm)
       if (perm !== 'granted') return
-      const { publicKey } = await fetch('/api/push/vapid-public-key').then(r => r.json())
-      if (!publicKey) return
       const reg = await navigator.serviceWorker.ready
-      const sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: urlBase64ToUint8Array(publicKey) })
-      const token = localStorage.getItem('auth_token') || ''
-      await fetch('/api/push/subscribe', { method: 'POST', headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) }, body: JSON.stringify({ ...sub.toJSON(), app: 'chennaidailyfresh' }) })
-      setSubscribed(true)
+      setSubscribed(await enableFcmPush(reg))
     } catch {}
   }
 
   const disable = async () => {
     try {
       const reg = await navigator.serviceWorker.ready
-      const sub = await reg.pushManager.getSubscription()
-      if (sub) {
-        await fetch('/api/push/unsubscribe', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ endpoint: sub.endpoint }) })
-        await sub.unsubscribe()
-      }
+      await disableFcmPush(reg)
       setSubscribed(false)
     } catch {}
   }

@@ -17,6 +17,9 @@ RUN npm ci
 COPY index.html tsconfig.json vite.config.ts postcss.config.js tailwind.config.js ./
 COPY public/ ./public/
 COPY src/ ./src/
+# Firebase Web Push VAPID public key (Chennai Fresh project). Public value, baked into the bundle.
+ARG VITE_FIREBASE_VAPID_KEY=BIToedp2-TEpK9Z_ixYyXN0mJ4KgjtlWb9hE79Ly71P6LOyDg1KqqvPfReeBhXeXU22BPxZB8nbY9b6k1Ow3Aus
+ENV VITE_FIREBASE_VAPID_KEY=$VITE_FIREBASE_VAPID_KEY
 RUN npm run build
 # Output: /app/dist/
 

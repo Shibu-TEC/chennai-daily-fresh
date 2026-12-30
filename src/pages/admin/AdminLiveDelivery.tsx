@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react'
 import { RefreshCw, UserPlus, Bike, MapPin, Phone } from 'lucide-react'
 import DeliveryMap, { MapMarker } from '../../components/DeliveryMap'
+import OrderChat from '../../components/OrderChat'
 import {
   AdminBoard,
   BoardOrder,
@@ -38,6 +39,8 @@ export default function AdminLiveDelivery() {
   const [showAddRider, setShowAddRider] = useState(false)
   const [riderForm, setRiderForm] = useState({ username: '', password: '', first_name: '', phone: '' })
   const [riderMsg, setRiderMsg] = useState('')
+  const [chatRider, setChatRider] = useState<number | ''>('')
+  const [chatOrder, setChatOrder] = useState<number | ''>('')
 
   const load = async () => {
     setLoading(true)
@@ -181,6 +184,47 @@ export default function AdminLiveDelivery() {
       {board && (
         <DeliveryMap markers={markers} lines={lines} fitKey={fitKey} height={380} />
       )}
+
+      {/* Messages: admin to a rider (direct), or to the rider / customer about one order */}
+      <section className="grid gap-5 lg:grid-cols-2">
+        <div className="space-y-2">
+          <div className="flex items-center gap-2">
+            <h2 className="text-sm font-extrabold uppercase tracking-wide text-slate-600">Message a rider</h2>
+            <select
+              value={chatRider}
+              onChange={(e) => setChatRider(e.target.value ? Number(e.target.value) : '')}
+              className="ml-auto rounded-lg border border-slate-300 px-2 py-1 text-xs"
+            >
+              <option value="">Choose a rider</option>
+              {(board?.riders || []).map((r) => (
+                <option key={r.id} value={r.id}>{r.first_name || r.username}</option>
+              ))}
+            </select>
+          </div>
+          {chatRider !== '' && (
+            <OrderChat endpoint={`/api/order-chat/rider/${chatRider}`} myRole="admin" title={`Rider · ${riderById.get(chatRider)?.first_name || riderById.get(chatRider)?.username || ''}`} />
+          )}
+        </div>
+
+        <div className="space-y-2">
+          <div className="flex items-center gap-2">
+            <h2 className="text-sm font-extrabold uppercase tracking-wide text-slate-600">Order chat</h2>
+            <select
+              value={chatOrder}
+              onChange={(e) => setChatOrder(e.target.value ? Number(e.target.value) : '')}
+              className="ml-auto rounded-lg border border-slate-300 px-2 py-1 text-xs"
+            >
+              <option value="">Choose an order</option>
+              {(board?.orders || []).map((o) => (
+                <option key={o.id} value={o.id}>#{o.order_number} · {o.customer_name}</option>
+              ))}
+            </select>
+          </div>
+          {chatOrder !== '' && (
+            <OrderChat endpoint={`/api/order-chat/order/${chatOrder}`} myRole="admin" title={`Order #${board?.orders.find((o) => o.id === chatOrder)?.order_number || ''}`} showTarget />
+          )}
+        </div>
+      </section>
 
       <div className="grid gap-5 lg:grid-cols-[320px_1fr]">
         {/* Riders */}

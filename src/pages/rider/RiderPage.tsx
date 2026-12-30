@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
-import { CheckCircle2, LogOut, MapPin, Navigation, Phone, RefreshCw, Bike, Loader2 } from 'lucide-react'
+import { CheckCircle2, LogOut, MapPin, Navigation, Phone, RefreshCw, Bike, Loader2, MessageCircle } from 'lucide-react'
 import { login, logout } from '../../services/api'
+import OrderChat from '../../components/OrderChat'
 import {
   LatLng,
   RiderDelivery,
@@ -38,6 +39,8 @@ export default function RiderPage() {
   const [toast, setToast] = useState('')
   const [gpsState, setGpsState] = useState<'off' | 'on' | 'denied'>('off')
   const [loginForm, setLoginForm] = useState({ username: '', password: '' })
+  const [chatOpen, setChatOpen] = useState<Record<number, boolean>>({})
+  const [shopOpen, setShopOpen] = useState(false)
 
   const refresh = useCallback(async () => {
     setLoading(true)
@@ -187,6 +190,23 @@ export default function RiderPage() {
 
       <div className="mx-auto max-w-2xl space-y-3 p-4">
         {toast && <div className="rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs font-bold text-emerald-800">{toast}</div>}
+
+        {signedIn && (
+          <div>
+            <button
+              type="button"
+              onClick={() => setShopOpen((v) => !v)}
+              className="flex w-full items-center justify-center gap-2 rounded-2xl border border-sky-300 bg-white py-3 text-sm font-extrabold text-sky-700 shadow-sm"
+            >
+              <MessageCircle className="h-4 w-4" /> {shopOpen ? 'Hide messages from the shop' : 'Messages from the shop'}
+            </button>
+            {shopOpen && (
+              <div className="mt-2">
+                <OrderChat endpoint="/api/order-chat/rider/me" myRole="rider" title="Shop" />
+              </div>
+            )}
+          </div>
+        )}
         {error && <div className="rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-xs font-bold text-red-700">{error}</div>}
 
         {signedIn && !loading && deliveries.length === 0 && (
@@ -254,6 +274,21 @@ export default function RiderPage() {
                     </a>
                   ) : (
                     <span />
+                  )}
+                </div>
+
+                <div>
+                  <button
+                    type="button"
+                    onClick={() => setChatOpen((s) => ({ ...s, [d.id]: !s[d.id] }))}
+                    className="flex w-full items-center justify-center gap-2 rounded-xl border border-sky-300 py-2.5 text-xs font-extrabold text-sky-700"
+                  >
+                    <MessageCircle className="h-4 w-4" /> {chatOpen[d.id] ? 'Hide chat' : 'Chat with customer'}
+                  </button>
+                  {chatOpen[d.id] && (
+                    <div className="mt-2">
+                      <OrderChat endpoint={`/api/order-chat/order/${d.id}`} myRole="rider" title={`Customer · #${d.order_number}`} />
+                    </div>
                   )}
                 </div>
 

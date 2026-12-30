@@ -22,7 +22,7 @@ router.get('/vapid-public-key', (req: Request, res: Response) => {
 // POST /api/push/subscribe
 router.post('/subscribe', async (req: Request, res: Response) => {
   try {
-    const { endpoint, keys, app = 'thevillagefreshmeat' } = req.body
+    const { endpoint, keys, app = 'chennaidailyfresh' } = req.body
     if (!endpoint || !keys?.p256dh || !keys?.auth) {
       return res.status(400).json({ error: 'Invalid subscription' })
     }
@@ -78,12 +78,13 @@ export async function sendPushToUser(userId: string, payload: any): Promise<void
         await webpush.sendNotification(
           { endpoint: sub.endpoint, keys: { p256dh: sub.p256dh, auth: sub.auth } },
           JSON.stringify({
-            title: payload.title || 'The Village Fresh Meat',
+            title: payload.title || 'Chennai Daily Fresh',
             body: payload.body,
-            icon: payload.icon || '/images/village-fresh-meat-logo.jpg',
-            badge: '/images/village-fresh-meat-logo.jpg',
+            icon: payload.icon || '/images/chennai-daily-fresh-logo.jpg',
+            badge: '/images/chennai-daily-fresh-logo.jpg',
             url: payload.url || '/',
-            tag: payload.tag || 'thevillagefreshmeat',
+            tag: payload.tag || 'chennaidailyfresh',
+            kind: payload.kind || 'general',
           })
         )
       } catch (err: any) {
@@ -99,18 +100,19 @@ export async function sendPushToUser(userId: string, payload: any): Promise<void
 export async function broadcastPush(payload: any): Promise<void> {
   if (!process.env.VAPID_PUBLIC_KEY) return
   try {
-    const { rows } = await query("SELECT * FROM push_subscriptions WHERE app='thevillagefreshmeat'")
+    const { rows } = await query('SELECT * FROM push_subscriptions WHERE app=$1', [payload.app || 'chennaidailyfresh'])
     for (const sub of rows) {
       try {
         await webpush.sendNotification(
           { endpoint: sub.endpoint, keys: { p256dh: sub.p256dh, auth: sub.auth } },
           JSON.stringify({
-            title: payload.title || 'The Village Fresh Meat',
+            title: payload.title || 'Chennai Daily Fresh',
             body: payload.body,
-            icon: payload.icon || '/images/village-fresh-meat-logo.jpg',
-            badge: '/images/village-fresh-meat-logo.jpg',
+            icon: payload.icon || '/images/chennai-daily-fresh-logo.jpg',
+            badge: '/images/chennai-daily-fresh-logo.jpg',
             url: payload.url || '/',
-            tag: payload.tag || 'thevillagefreshmeat',
+            tag: payload.tag || 'chennaidailyfresh',
+            kind: payload.kind || 'general',
           })
         )
       } catch (err: any) {

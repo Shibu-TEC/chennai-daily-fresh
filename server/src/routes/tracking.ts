@@ -3,7 +3,7 @@ import bcrypt from 'bcryptjs'
 import { query, dualWrite } from '../db'
 import { auth } from '../middleware/auth'
 import { onOutForDelivery } from './whatsapp'
-import { sendPushToUser } from './push'
+import { notifyUser } from '../notify'
 import { awardOrderPoints } from './loyalty'
 
 // Delivery tracking: customer order tracking (public, phone-verified), the rider workspace,
@@ -92,7 +92,7 @@ function notifyCustomer(order: any, stage: string) {
   }
   const msg = msgs[stage]
   if (msg) {
-    sendPushToUser(String(order.user_id), { ...msg, icon: '/images/app-icon-192.png', url: `/track/${order.order_number}`, tag: `order-${order.order_number}` }).catch(() => {})
+    notifyUser(order.user_id, { ...msg, url: `/track/${order.order_number}`, tag: `order-${order.order_number}`, kind: 'order' }).catch(() => {})
   }
 }
 
@@ -273,9 +273,19 @@ router.post('/admin/orders/:id/assign', auth, requireRole('admin'), async (req: 
       const { rows } = await query("SELECT id FROM users WHERE id = $1 AND role = 'rider'", [riderId])
       if (!rows[0]) return res.status(400).json({ error: 'That rider does not exist' })
     }
-    const { rows } = await query('UPDATE orders SET rider_id = $1, updated_at = NOW() WHERE id = $2 RETURNING id, rider_id', [riderId, req.params.id])
+    const { rows } = await query('UPDATE orders SET rider_id = $1, updated_at = NOW() WHERE id = $2 RETURNING id, rider_id, order_number', [riderId, req.params.id])
     if (!rows[0]) return res.status(404).json({ error: 'Order not found' })
-    res.json({ ok: true, ...rows[0] })
+    // Tell the rider about the new delivery
+    if (riderId !== null) {
+      notifyUser(riderId, {
+        title: '🛵 New delivery assigned',
+        body: `Order #${rows[0].order_number} is yours. Open the rider page to start.`,
+        url: '/rider',
+        tag: `assign-${rows[0].id}`,
+        kind: 'rider',
+      }).catch(() => {})
+    }
+    res.json({ ok: true, id: rows[0].id, rider_id: rows[0].rider_id })
   } catch (e: any) { res.status(500).json({ error: e.message }) }
 })
 

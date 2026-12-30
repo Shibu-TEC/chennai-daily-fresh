@@ -3,6 +3,7 @@ import { useState, useEffect, useRef } from 'react'
 import { useParams, useNavigate, Link } from 'react-router-dom'
 import { ArrowLeft, Package, MapPin, Calendar, CreditCard, Upload, CheckCircle, Clock, Truck, XCircle, AlertCircle, RotateCcw } from 'lucide-react'
 import { useAuth } from '../../context/AuthContext'
+import OrderChat from '../../components/OrderChat'
 
 const STATUS_STEPS = ['pending', 'confirmed', 'shipped', 'out_for_delivery', 'delivered']
 
@@ -133,6 +134,11 @@ export default function OrderDetail() {
             <span>{order.status === 'out_for_delivery' ? 'Track your rider live' : 'Track this order'}</span>
             <span aria-hidden>→</span>
           </Link>
+        )}
+
+        {/* Chat with the rider once the order is on its way */}
+        {['shipped', 'out_for_delivery'].includes(order.status) && order.rider_id && (
+          <OrderChat endpoint={`/api/order-chat/order/${order.id}`} myRole="customer" title="Chat with your rider" />
         )}
 
         {/* Progress tracker (not cancelled) */}

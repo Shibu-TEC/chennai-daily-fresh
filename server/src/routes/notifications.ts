@@ -416,22 +416,27 @@ router.post('/send-push', auth, async (req: Request, res: Response) => {
     if (!title || !body) return res.status(400).json({ error: 'title and body required' })
 
     const { broadcastPush, sendPushToUser } = require('./push')
+    const { sendFcmToUser, broadcastFcm } = require('../fcm')
 
     if (recipient_type === 'specific' && user_id) {
       await sendPushToUser(String(user_id), {
         title, body,
-        icon: '/images/village-fresh-meat-logo.jpg',
+        icon: '/images/chennai-daily-fresh-logo.jpg',
         url: url || '/',
         tag: 'admin-push',
+        app: 'chennaidailyfresh',
       })
-      return res.json({ ok: true, message: `Push sent to user ${user_id}` })
+      // Firebase: the user's app devices (no-op if FIREBASE_SERVICE_ACCOUNT_JSON is not set)
+      const fcm = await sendFcmToUser(String(user_id), { title, body, url: url || '/', tag: 'admin-push' })
+      return res.json({ ok: true, message: `Push sent to user ${user_id} (app devices: ${fcm.sent})` })
     }
 
-    // Broadcast to all The Village Fresh Meat subscribers
-    await broadcastPush({ title, body, icon: '/images/village-fresh-meat-logo.jpg', url: url || '/', tag: 'admin-broadcast' })
-    const { rows } = await query('SELECT COUNT(*) FROM push_subscriptions WHERE app=$1', ['thevillagefreshmeat'])
+    // Broadcast to all Chennai Daily Fresh web subscribers and app devices
+    await broadcastPush({ title, body, icon: '/images/chennai-daily-fresh-logo.jpg', url: url || '/', tag: 'admin-broadcast', app: 'chennaidailyfresh' })
+    const fcm = await broadcastFcm('chennaidailyfresh', { title, body, url: url || '/', tag: 'admin-broadcast' })
+    const { rows } = await query('SELECT COUNT(*) FROM push_subscriptions WHERE app=$1', ['chennaidailyfresh'])
     const count = Number(rows[0]?.count || 0)
-    res.json({ ok: true, message: `Push sent to ${count} subscribers`, count })
+    res.json({ ok: true, message: `Push sent to ${count} web subscribers and ${fcm.sent} app devices`, count, app_devices: fcm.sent })
   } catch (e: any) { res.status(500).json({ error: e.message }) }
 })
 

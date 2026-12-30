@@ -7,6 +7,7 @@ import { CartProvider } from './context/CartContext'
 import { LangProvider } from './context/LangContext'
 import App from './App'
 import './styles/global.css'
+import { enableFcmPush, startForegroundAlerts } from './lib/fcm'
 
 // Register service worker for PWA
 if ('serviceWorker' in navigator) {
@@ -15,6 +16,7 @@ if ('serviceWorker' in navigator) {
       // Force update check to replace old SW
       reg.update()
     }).catch(() => {})
+    navigator.serviceWorker.ready.then(reg => startForegroundAlerts(reg)).catch(() => {})
   })
 }
 
@@ -26,17 +28,7 @@ const askPushOnce = () => {
       Notification.requestPermission().then(perm => {
         if (perm === 'granted' && 'serviceWorker' in navigator) {
           navigator.serviceWorker.ready.then(async (reg: ServiceWorkerRegistration) => {
-            try {
-              const { publicKey } = await fetch('/api/push/vapid-public-key').then(r => r.json())
-              if (!publicKey) return
-              const padding = '='.repeat((4 - (publicKey.length % 4)) % 4)
-              const base64 = (publicKey + padding).replace(/-/g, '+').replace(/_/g, '/')
-              const raw = window.atob(base64)
-              const arr = new Uint8Array(raw.length)
-              for (let i = 0; i < raw.length; i++) arr[i] = raw.charCodeAt(i)
-              const sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: arr })
-              await fetch('/api/push/subscribe', { method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...sub.toJSON(), app: 'chennaidailyfresh' }) })
-            } catch {}
+            try { await enableFcmPush(reg) } catch {}
           })
         }
         localStorage.setItem('chennaidailyfresh_push_dismissed', '1')
