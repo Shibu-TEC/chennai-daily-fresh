@@ -424,16 +424,17 @@ router.post('/send-push', auth, async (req: Request, res: Response) => {
         icon: '/images/chennai-daily-fresh-logo.jpg',
         url: url || '/',
         tag: 'admin-push',
+        kind: 'admin',
         app: 'chennaidailyfresh',
       })
       // Firebase: the user's app devices (no-op if FIREBASE_SERVICE_ACCOUNT_JSON is not set)
-      const fcm = await sendFcmToUser(String(user_id), { title, body, url: url || '/', tag: 'admin-push' })
+      const fcm = await sendFcmToUser(String(user_id), { title, body, url: url || '/', tag: 'admin-push', kind: 'admin' })
       return res.json({ ok: true, message: `Push sent to user ${user_id} (app devices: ${fcm.sent})` })
     }
 
     // Broadcast to all Chennai Daily Fresh web subscribers and app devices
-    await broadcastPush({ title, body, icon: '/images/chennai-daily-fresh-logo.jpg', url: url || '/', tag: 'admin-broadcast', app: 'chennaidailyfresh' })
-    const fcm = await broadcastFcm('chennaidailyfresh', { title, body, url: url || '/', tag: 'admin-broadcast' })
+    await broadcastPush({ title, body, icon: '/images/chennai-daily-fresh-logo.jpg', url: url || '/', tag: 'admin-broadcast', kind: 'admin', app: 'chennaidailyfresh' })
+    const fcm = await broadcastFcm('chennaidailyfresh', { title, body, url: url || '/', tag: 'admin-broadcast', kind: 'admin' })
     const { rows } = await query('SELECT COUNT(*) FROM push_subscriptions WHERE app=$1', ['chennaidailyfresh'])
     const count = Number(rows[0]?.count || 0)
     res.json({ ok: true, message: `Push sent to ${count} web subscribers and ${fcm.sent} app devices`, count, app_devices: fcm.sent })
