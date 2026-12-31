@@ -76,24 +76,39 @@ export default function AdminDeliverySettings() {
   }
 
   const detectStoreGps = () => {
-    if (!navigator.geolocation) { alert('Geolocation not supported by this browser'); return }
+    if (!navigator.geolocation) { alert('Geolocation not supported by this browser. Use Find Area / pincode instead.'); return }
+    if (!window.isSecureContext) { alert('GPS needs a secure (https) page. Open the admin site over https, or use Find Area / pincode instead.'); return }
     setLocatingStore(true)
-    navigator.geolocation.getCurrentPosition(
-      async (pos) => {
-        const lat = pos.coords.latitude.toFixed(6)
-        const lng = pos.coords.longitude.toFixed(6)
-        let areaName = form.store_area_name
-        try {
-          const resp = await fetch(`https://nominatim.openstreetmap.org/reverse?lat=${lat}&lon=${lng}&format=json&zoom=14`)
-          const data = await resp.json()
-          areaName = data.address?.suburb || data.address?.neighbourhood || data.address?.city || data.address?.town || areaName
-        } catch {}
-        setForm((f: any) => ({ ...f, store_lat: lat, store_lng: lng, store_area_name: areaName }))
-        setLocatingStore(false)
-      },
-      () => { setLocatingStore(false); alert('Location permission denied. You can search by area/pincode instead.') },
-      { enableHighAccuracy: true, timeout: 10000 }
-    )
+
+    const onSuccess = async (pos: GeolocationPosition) => {
+      const lat = pos.coords.latitude.toFixed(6)
+      const lng = pos.coords.longitude.toFixed(6)
+      let areaName = form.store_area_name
+      try {
+        const resp = await fetch(`https://nominatim.openstreetmap.org/reverse?lat=${lat}&lon=${lng}&format=json&zoom=14`)
+        const data = await resp.json()
+        areaName = data.address?.suburb || data.address?.neighbourhood || data.address?.city || data.address?.town || areaName
+      } catch {}
+      setForm((f: any) => ({ ...f, store_lat: lat, store_lng: lng, store_area_name: areaName }))
+      setLocatingStore(false)
+    }
+
+    const onError = (err: GeolocationPositionError) => {
+      setLocatingStore(false)
+      if (err.code === err.PERMISSION_DENIED) {
+        alert('Location permission is blocked for this site. On Android: open the browser menu > Site settings (or the lock icon beside the address) > Location > Allow, then reload. Or use Find Area / pincode instead.')
+      } else if (err.code === err.POSITION_UNAVAILABLE) {
+        alert('Phone could not get a location. Turn on Location (GPS) in Android settings, then try again, or use Find Area / pincode.')
+      } else {
+        alert('Location request timed out. Move near a window or turn on GPS, then try again, or use Find Area / pincode.')
+      }
+    }
+
+    // First try high accuracy; on Android this often times out indoors, so fall back to network location.
+    navigator.geolocation.getCurrentPosition(onSuccess, (err) => {
+      if (err.code === err.PERMISSION_DENIED) { onError(err); return }
+      navigator.geolocation.getCurrentPosition(onSuccess, onError, { enableHighAccuracy: false, timeout: 15000, maximumAge: 60000 })
+    }, { enableHighAccuracy: true, timeout: 10000 })
   }
 
   const geocodeStoreArea = async () => {
@@ -203,18 +218,18 @@ export default function AdminDeliverySettings() {
             type="button"
             onClick={detectStoreGps}
             disabled={locatingStore}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-navy-900 text-white text-xs font-semibold rounded-lg hover:bg-navy-800 disabled:opacity-50"
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-white border border-gray-300 text-gray-600 text-xs font-semibold rounded-lg hover:bg-gray-50 disabled:opacity-50"
           >
             <Locate className="w-3.5 h-3.5" />
-            {locatingStore ? 'Locating...' : 'Use Store Current GPS'}
+            {locatingStore ? 'Locating...' : 'Optional: use phone GPS'}
           </button>
         </div>
 
         <p className="text-xs text-gray-500">
-          Set your primary shop location and delivery radius (e.g. <strong>10 km</strong>). Customers outside your covered radius will see your custom out-of-range notice.
+          Step 1: type your shop <strong>area or pincode</strong> and press <strong>Find Area</strong> to set the store location. Then set your delivery radius (e.g. <strong>10 km</strong>). Customers outside your covered radius will see your custom out-of-range notice.
         </p>
 
-        {/* Quick Area / Pincode Lookup */}
+        {/* Quick Area / Pincode Lookup (primary) */}
         <div className="flex gap-2">
           <div className="relative flex-1">
             <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
@@ -222,7 +237,7 @@ export default function AdminDeliverySettings() {
               value={storeSearch}
               onChange={e => setStoreSearch(e.target.value)}
               onKeyDown={e => e.key === 'Enter' && (e.preventDefault(), geocodeStoreArea())}
-              placeholder="Search shop area or pincode to auto-fill coordinates (e.g. Anna Nagar, Chennai / 600040)"
+              placeholder="Shop area or pincode (e.g. Royapuram, Chennai / 600013)"
               className="w-full pl-9 pr-3 py-2.5 border border-gray-200 rounded-xl text-sm focus:ring-2 focus:ring-brand-500 outline-none"
             />
           </div>
@@ -230,9 +245,9 @@ export default function AdminDeliverySettings() {
             type="button"
             onClick={geocodeStoreArea}
             disabled={locatingStore || !storeSearch.trim()}
-            className="px-4 py-2.5 bg-rose-50 border border-rose-200 text-brand-600 text-xs font-bold rounded-xl hover:bg-rose-100 disabled:opacity-50 whitespace-nowrap"
+            className="px-5 py-2.5 bg-brand-500 border border-brand-500 text-white text-xs font-bold rounded-xl hover:bg-brand-600 disabled:opacity-50 whitespace-nowrap"
           >
-            Find Area
+            {locatingStore ? 'Finding...' : 'Find Area'}
           </button>
         </div>
 

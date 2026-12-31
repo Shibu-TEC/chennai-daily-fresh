@@ -60,6 +60,14 @@ export default function AdminDelivery() {
                     <div style={{ fontWeight: 700, fontSize: '1rem' }}>#{o.order_number || o.id}</div>
                     <div style={{ fontSize: '0.85rem', color: '#555', marginTop: 2 }}>{o.customer_name || '—'} · {o.customer_phone || ''}</div>
                     <div style={{ fontSize: '0.8rem', color: '#888', marginTop: 2 }}>{o.shipping_address || '—'}</div>
+                    {(() => {
+                      const m = (o.notes || '').match(/q=(-?\d+(?:\.\d+)?),(-?\d+(?:\.\d+)?)/)
+                      return m ? (
+                        <a href={`https://maps.google.com/?q=${m[1]},${m[2]}`} target="_blank" rel="noopener noreferrer" style={{ fontSize: '0.8rem', color: '#1565c0', marginTop: 2, display: 'inline-block' }}>
+                          GPS: {m[1]}, {m[2]} — Open in Google Maps
+                        </a>
+                      ) : null
+                    })()}
                   </div>
                   <div style={{ textAlign: 'right' }}>
                     <div style={{ fontWeight: 700, color: '#2e7d32' }}>₹{parseFloat(o.total_amount || 0).toLocaleString()}</div>
